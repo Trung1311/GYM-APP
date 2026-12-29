@@ -84,8 +84,8 @@ describe('buổi tập', () => {
     expect(shouldAddWeight(undefined, '6–10')).toBe(false);
   });
   test('đếm set mỗi tuần theo phần cơ', () => {
-    // Hai buổi Upper: mỗi buổi 1 + 1 + 1 + 1 set ngực.
-    expect(weeklySets(program, find).get('chest')).toBe(8);
+    // Hai buổi Upper: mỗi buổi 5 set ngực (4 bài đẩy và ép, 1 bài pullover).
+    expect(weeklySets(program, find).get('chest')).toBe(10);
     expect(weeklySets(program, find).get('quads')).toBe(8);
   });
 });
