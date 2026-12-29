@@ -5,11 +5,19 @@ import type { Exercise } from '../types';
 export function VideoPlayer({ exercise }: { exercise: Exercise }) {
   const video = parseVideo(exercise.videoUrl);
   if (!video) return <div className="video video-none"><p>Bài này chưa có video.</p></div>;
+  const isDrive = video.kind === 'frame' && video.src.includes('drive.google.com');
   return (
     <figure className="video-box">
-      <div className="video">
+      <div className={`video${isDrive ? ' drive' : ''}`}>
         {video.kind === 'frame'
-          ? <iframe src={video.src} title={`Video hướng dẫn ${exercise.name}`} allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowFullScreen />
+          ? (
+            <iframe
+              src={video.src}
+              title={`Video hướng dẫn ${exercise.name}`}
+              allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+              allowFullScreen
+            />
+          )
           : <video src={video.src} controls playsInline preload="metadata" />}
       </div>
       <figcaption>
