@@ -1,11 +1,11 @@
 import { MUSCLES } from '../data/muscles';
-import { DEFAULT_DAYS, PROGRAMS } from '../data/programs';
+import { DEFAULT_DAYS, DEFAULT_PROGRAM, PROGRAMS } from '../data/programs';
 import type { AppData, Exercise, SetLog, Workout } from '../types';
 
 const KEY = 'gym-app';
 
 export const emptyData = (): AppData => ({
-  version: 1, programId: PROGRAMS[0]!.id, days: DEFAULT_DAYS, custom: [], overrides: {}, notes: {}, active: null, rest: null, history: [],
+  version: 1, programId: DEFAULT_PROGRAM, days: DEFAULT_DAYS, custom: [], overrides: {}, notes: {}, active: null, rest: null, history: [],
 });
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -51,7 +51,7 @@ export function parseData(json: string): AppData | null {
     ? { endsAt: v.rest.endsAt, total: v.rest.total } : null;
   return {
     version: 1,
-    programId: PROGRAMS.some((p) => p.id === v.programId) ? (v.programId as string) : PROGRAMS[0]!.id,
+    programId: PROGRAMS.some((p) => p.id === v.programId) ? (v.programId as string) : DEFAULT_PROGRAM,
     days: isDays(v.days) ? v.days : DEFAULT_DAYS,
     custom: v.custom, overrides: v.overrides as AppData['overrides'], notes: v.notes as AppData['notes'],
     active: v.active, rest, history: v.history,

@@ -28,6 +28,9 @@ const upperFull: ProgramItem[] = [
   light(1, ['straight-bar-pushdown'], 'overhead-extension'),
 ];
 
+/** Giáo án dùng khi mở web lần đầu. */
+export const DEFAULT_PROGRAM = 'uu-tien-than-tren';
+
 /** Thứ 2, thứ 4, thứ 5, Chủ nhật. Đổi được trong web, ở trang Giáo án. */
 export const DEFAULT_DAYS = [0, 2, 3, 6];
 

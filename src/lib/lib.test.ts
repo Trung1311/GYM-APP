@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { EXERCISES } from '../data/exercises';
-import { PROGRAMS } from '../data/programs';
+import { DEFAULT_PROGRAM, PROGRAMS } from '../data/programs';
 import type { Workout } from '../types';
 import { plain, toNumber, weekdayIndex } from './format';
 import { emptyData, parseData } from './storage';
@@ -88,6 +88,13 @@ describe('buổi tập', () => {
     expect(weeklySets(program, find).get('chest')).toBe(10);
     expect(weeklySets(program, find).get('quads')).toBe(8);
   });
+});
+
+test('mở web lần đầu dùng giáo án Ưu tiên thân trên, tập thứ 2, 4, 5 và Chủ nhật', () => {
+  const { programId, days } = emptyData();
+  const chosen = PROGRAMS.find((p) => p.id === programId)!;
+  expect(chosen.id).toBe(DEFAULT_PROGRAM);
+  expect(withDays(chosen, days).week).toEqual(['upper', null, 'lower-1', 'upper', null, null, 'lower-2']);
 });
 
 describe('ngày tập', () => {
