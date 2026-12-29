@@ -58,6 +58,8 @@ export interface SetLog {
   kg: string;
   reps: string;
   done: boolean;
+  /** Số giây nghỉ lố so với thời gian nghỉ mục tiêu khi đánh dấu xong set này. */
+  restOverSeconds?: number;
 }
 
 export interface WorkoutEntry {
@@ -84,6 +86,8 @@ export interface Workout {
 export interface Rest {
   endsAt: number;
   total: number;
+  /** Tên bài đang nghỉ để hiện trong thông báo hết giờ. */
+  label?: string;
 }
 
 export interface AppData {
@@ -91,6 +95,8 @@ export interface AppData {
   programId: string;
   /** Các thứ tập trong tuần, 0 là Thứ 2, xếp tăng dần. */
   days: number[];
+  /** Lịch tập tùy chỉnh theo từng giáo án (7 ngày từ Thứ 2, null là ngày nghỉ). */
+  schedules: Record<string, (string | null)[]>;
   /** Bài tự thêm. */
   custom: Exercise[];
   /** Bản đã sửa của các bài có sẵn. */

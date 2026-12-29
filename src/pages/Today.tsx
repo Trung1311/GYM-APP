@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Barbell } from '../components/Barbell';
+import { NotificationBar } from '../components/NotificationBar';
 import { SessionList } from '../components/SessionList';
 import { WEEKDAYS, weekdayIndex } from '../lib/format';
 import { go } from '../lib/router';
@@ -11,8 +12,8 @@ export function Today() {
   const today = weekdayIndex(new Date());
   const [day, setDay] = useState(today);
   const session = program.sessions.find((s) => s.id === program.week[day]);
-  const nextDay = [1, 2, 3, 4, 5, 6, 7].map((n) => (day + n) % 7).find((d) => program.week[d])!;
-  const nextSession = program.sessions.find((s) => s.id === program.week[nextDay])!;
+  const nextDay = [1, 2, 3, 4, 5, 6, 7].map((n) => (day + n) % 7).find((d) => program.week[d]);
+  const nextSession = nextDay !== undefined ? program.sessions.find((s) => s.id === program.week[nextDay]) : undefined;
   const active = data.active ? progress(data.active) : null;
 
   const start = () => {
@@ -25,8 +26,9 @@ export function Today() {
     <>
       <header className="page-head">
         <h1>{day === today ? 'Hôm nay' : WEEKDAYS[day]}: {session?.name ?? 'nghỉ'}</h1>
-        <p>Giáo án {program.name}. <a href="#/giao-an">Đổi giáo án hoặc ngày tập</a></p>
+        <p>Giáo án {program.name}. <a href="#/giao-an">Đổi giáo án hoặc lịch tập</a></p>
       </header>
+      <NotificationBar />
       <Barbell program={program} today={today} selected={day} onSelect={setDay} />
 
       {data.active && active && (
@@ -48,7 +50,9 @@ export function Today() {
         <section className="rest-day">
           <h2>Ngày nghỉ</h2>
           <p>Cơ phục hồi và lớn lên vào lúc nghỉ. Hôm nay có thể cardio nhẹ hoặc tập bụng ở nhà.</p>
-          <button type="button" className="btn" onClick={() => setDay(nextDay)}>Xem buổi kế tiếp: {nextSession.name}, {WEEKDAYS[nextDay]}</button>
+          {nextDay !== undefined && nextSession
+            ? <button type="button" className="btn" onClick={() => setDay(nextDay)}>Xem buổi kế tiếp: {nextSession.name}, {WEEKDAYS[nextDay]}</button>
+            : <a className="btn" href="#/giao-an">Xếp lịch tập trong tuần</a>}
         </section>
       )}
     </>

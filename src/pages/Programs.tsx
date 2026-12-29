@@ -24,7 +24,7 @@ export function Programs() {
     <>
       <header className="page-head">
         <h1>Giáo án Upper / Lower</h1>
-        <p>Upper là buổi thân trên, Lower là buổi thân dưới. Cả ba lịch đều tập 4 buổi một tuần.</p>
+        <p>Upper là buổi thân trên, Lower là buổi thân dưới. Mặc định 4 buổi/tuần, có thể tự xếp lại từng ngày.</p>
       </header>
       <TrainingDays />
       <ul className="programs">
@@ -67,7 +67,7 @@ export function ProgramDetail({ id }: { id: string }) {
   const program = programs.find((p) => p.id === id);
   if (!program) return <NotFound what="giáo án này" />;
   const sets = weeklySets(program, find);
-  const max = Math.max(...sets.values());
+  const max = Math.max(1, ...sets.values());
   return (
     <>
       <header className="page-head with-action">
@@ -79,18 +79,25 @@ export function ProgramDetail({ id }: { id: string }) {
         <UseButton program={program} />
       </header>
       <Barbell program={program} />
+      <TrainingDays program={program} />
       <section>
         <h2>Số set mỗi tuần theo phần cơ</h2>
-        <ul className="bars">
-          {MUSCLES.filter((m) => sets.has(m.id)).map((m) => (
-            <li key={m.id}>
-              <span>{m.label}</span>
-              <span className="track"><i className={m.area} style={{ width: `${(sets.get(m.id)! / max) * 100}%` }} /></span>
-              <b>{sets.get(m.id)}</b>
-            </li>
-          ))}
-        </ul>
-        <p className="muted">Mỗi bài tính cho một phần cơ chính.</p>
+        {sets.size === 0 ? (
+          <p className="muted">Chưa có buổi nào được xếp trong tuần này.</p>
+        ) : (
+          <>
+            <ul className="bars">
+              {MUSCLES.filter((m) => sets.has(m.id)).map((m) => (
+                <li key={m.id}>
+                  <span>{m.label}</span>
+                  <span className="track"><i className={m.area} style={{ width: `${(sets.get(m.id)! / max) * 100}%` }} /></span>
+                  <b>{sets.get(m.id)}</b>
+                </li>
+              ))}
+            </ul>
+            <p className="muted">Mỗi bài tính cho một phần cơ chính.</p>
+          </>
+        )}
       </section>
       {program.sessions.map((s) => (
         <section key={s.id}>

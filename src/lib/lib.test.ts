@@ -2,10 +2,11 @@ import { describe, expect, test } from 'vitest';
 import { EXERCISES } from '../data/exercises';
 import { DEFAULT_PROGRAM, PROGRAMS } from '../data/programs';
 import type { Workout } from '../types';
-import { plain, toNumber, weekdayIndex } from './format';
+import { formatClockTime, plain, toNumber, weekdayIndex } from './format';
+import { detectPr, e1rm, exerciseBest, workoutPrMap } from './pr';
 import { emptyData, parseData } from './storage';
 import { parseVideo } from './video';
-import { finishWorkout, pastSets, sessionSets, shouldAddWeight, startWorkout, volume, weeklySets, withDays } from './workout';
+import { applySchedule, finishWorkout, pastSets, sessionSets, shouldAddWeight, startWorkout, swapUpperLower, volume, weeklySets, withDays } from './workout';
 
 const find = (id: string) => EXERCISES.find((e) => e.id === id);
 const program = PROGRAMS[0]!;
@@ -136,4 +137,104 @@ test('đọc số, bỏ dấu, thứ trong tuần', () => {
   expect(plain('Đùi Trước')).toBe('dui truoc');
   expect(weekdayIndex(new Date(2026, 11, 28))).toBe(0);
   expect(weekdayIndex(new Date(2027, 0, 3))).toBe(6);
+  expect(formatClockTime(new Date(2026, 11, 29, 8, 5, 9).getTime())).toBe('08:05:09');
+});
+
+describe('phát hiện PR', () => {
+  const makeWorkout = (id: string, sets: { kg: string; reps: string }[], superSet?: { kg: string; reps: string }): Workout => {
+    const w = startWorkout(program, upper, find, new Date('2026-12-28T10:00:00Z'));
+    w.id = id;
+    w.entries[2]!.sets = sets.map((s) => ({ ...s, done: true }));
+    if (superSet) w.entries[8]!.superset!.set = { ...superSet, done: true };
+    return finishWorkout(w)!;
+  };
+
+  test('không báo PR khi chưa có lịch sử bài đó', () => {
+    expect(detectPr({ kg: '50', reps: '10', done: true }, [], 'shoulder-press')).toBeNull();
+  });
+
+  test('phát hiện PR mức tạ, PR 1RM và PR bodyweight reps', () => {
+    const hist = [makeWorkout('h1', [{ kg: '20', reps: '8' }])];
+    expect(e1rm(20, 8)).toBeCloseTo(20 * (1 + 8 / 30), 4);
+    expect(detectPr({ kg: '20', reps: '8', done: true }, hist, 'shoulder-press')).toBeNull();
+    expect(detectPr({ kg: '22,5', reps: '8', done: true }, hist, 'shoulder-press')?.kinds).toEqual(['weight', '1rm']);
+    expect(detectPr({ kg: '22,5', reps: '3', done: true }, hist, 'shoulder-press')?.kinds).toEqual(['weight']);
+    expect(detectPr({ kg: '20', reps: '10', done: true }, hist, 'shoulder-press')?.kinds).toEqual(['1rm']);
+
+    const bwHist = [makeWorkout('bw1', [{ kg: '0', reps: '8' }])];
+    expect(detectPr({ kg: '0', reps: '8', done: true }, bwHist, 'shoulder-press')).toBeNull();
+    expect(detectPr({ kg: '0', reps: '10', done: true }, bwHist, 'shoulder-press')?.kinds).toEqual(['reps']);
+  });
+
+  test('xét tuần tự các set trong cùng buổi và hỗ trợ superset', () => {
+    const hist = [makeWorkout('h1', [{ kg: '20', reps: '8' }], { kg: '30', reps: '8' })];
+    const current = makeWorkout(
+      'c1',
+      [{ kg: '22,5', reps: '8' }, { kg: '22,5', reps: '8' }, { kg: '25', reps: '8' }],
+      { kg: '32,5', reps: '8' },
+    );
+    const map = workoutPrMap(current, hist);
+    const mainKey = current.entries[0]!.key;
+    const superKey = current.entries[1]!.key;
+    expect(map.has(`${mainKey}:0`)).toBe(true);
+    expect(map.has(`${mainKey}:1`)).toBe(false);
+    expect(map.has(`${mainKey}:2`)).toBe(true);
+    expect(map.has(`${superKey}:super`)).toBe(true);
+
+    const best = exerciseBest([current, ...hist], 'shoulder-press');
+    expect(best.maxKg).toBe(25);
+    expect(best.maxKgReps).toBe(8);
+  });
+});
+
+describe('lịch tùy chỉnh từng ngày và lưu trữ mới', () => {
+  test('applySchedule ưu tiên lịch riêng của giáo án nếu hợp lệ', () => {
+    const p = PROGRAMS[1]!; // uu-tien-than-tren: upper, lower-1, lower-2
+    const customWeek: (string | null)[] = ['lower-1', 'upper', null, 'lower-2', null, 'upper', null];
+    expect(applySchedule(p, [0, 2, 3, 5], { [p.id]: customWeek }).week).toEqual(customWeek);
+    expect(applySchedule(p, [0, 2, 3, 5], { [p.id]: ['bad-id', null, null, null, null, null, null] }).week)
+      .toEqual(withDays(p, [0, 2, 3, 5]).week);
+  });
+
+  test('swapUpperLower đảo chỗ Upper và Lower trên cả 3 giáo án', () => {
+    for (const p of PROGRAMS) {
+      const swapped = swapUpperLower(p);
+      expect(swapped).toHaveLength(7);
+      for (let i = 0; i < 7; i += 1) {
+        const origKind = p.sessions.find((s) => s.id === p.week[i])?.kind ?? null;
+        const swapKind = p.sessions.find((s) => s.id === swapped[i])?.kind ?? null;
+        if (origKind === null) expect(swapKind).toBeNull();
+        else if (origKind === 'upper') expect(swapKind).toBe('lower');
+        else expect(swapKind).toBe('upper');
+      }
+    }
+    const uuTien = PROGRAMS[1]!;
+    expect(swapUpperLower(uuTien)[0]).toBe('lower-1');
+    expect(swapUpperLower(uuTien)[1]).toBe('upper');
+  });
+
+  test('parseData giữ schedules hợp lệ, bỏ bản hỏng, và giữ restOverSeconds / rest.label', () => {
+    const base = emptyData();
+    const { schedules: _, ...old } = base;
+    expect(parseData(JSON.stringify(old))?.schedules).toEqual({});
+
+    const active = startWorkout(program, upper, find);
+    active.entries[0]!.sets[0] = { kg: '40', reps: '8', done: true, restOverSeconds: 42 };
+    const withNew = {
+      ...base,
+      schedules: {
+        'uu-tien-than-tren': ['lower-1', 'upper', null, 'lower-2', null, 'upper', null],
+        'khong-ton-tai': ['upper', null, null, null, null, null, null],
+        'dong-deu': ['sai-buoi', null, null, null, null, null, null],
+      },
+      active,
+      rest: { endsAt: 123456, total: 180, label: 'Shoulder press' },
+    };
+    const parsed = parseData(JSON.stringify(withNew))!;
+    expect(parsed.schedules).toEqual({
+      'uu-tien-than-tren': ['lower-1', 'upper', null, 'lower-2', null, 'upper', null],
+    });
+    expect(parsed.active?.entries[0]?.sets[0]?.restOverSeconds).toBe(42);
+    expect(parsed.rest).toEqual({ endsAt: 123456, total: 180, label: 'Shoulder press' });
+  });
 });

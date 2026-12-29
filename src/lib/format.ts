@@ -9,6 +9,13 @@ export function clock(totalSeconds: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+export function formatClockTime(ms: number) {
+  const d = new Date(ms);
+  return [d.getHours(), d.getMinutes(), d.getSeconds()]
+    .map((n) => String(n).padStart(2, '0'))
+    .join(':');
+}
+
 export function restLabel([min, max]: [number, number]) {
   return min === max ? `${min / 60} phút` : `${min / 60}–${max / 60} phút`;
 }

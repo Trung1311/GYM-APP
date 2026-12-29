@@ -1,34 +1,173 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { clock } from '../lib/format';
-import { beep } from '../lib/sound';
+import {
+  acquireScreenWakeLock,
+  clearRestNotifications,
+  isIosDevice,
+  sendSystemNotification,
+  updateRestCountdownNotification,
+} from '../lib/notify';
+import { alarmRing } from '../lib/sound';
 import { useStore } from '../lib/store';
+import { useToast } from './Toast';
 
-/** Đếm theo mốc giờ kết thúc nên khóa màn hình rồi mở lại vẫn đúng. */
+const DEFAULT_TITLE = 'Sổ tập gym';
+
+/** Đếm theo mốc giờ kết thúc nên khóa màn hình rồi mở lại vẫn đúng, và tiếp tục đếm lố giờ. */
 export function RestTimer() {
   const { data, update } = useStore();
-  const endsAt = data.rest?.endsAt;
+  const { notify } = useToast();
+  const hasRest = Boolean(data.rest && data.active);
+  const endsAt = data.active ? data.rest?.endsAt : undefined;
+  const total = data.rest?.total ?? 0;
+  const label = data.rest?.label;
   const [now, setNow] = useState(Date.now);
+  const notifiedEndsAtRef = useRef<number | null>(null);
+  const lastCountdownSecRef = useRef<number | null>(null);
+  const iosSentEndsAtRef = useRef<number | null>(null);
+  const hadRestRef = useRef(false);
 
   useEffect(() => {
-    if (!endsAt) return;
-    setNow(Date.now());
-    const tick = setInterval(() => setNow(Date.now()), 250);
-    const left = endsAt - Date.now();
-    const ring = left > 0 ? setTimeout(beep, left) : undefined;
-    return () => { clearInterval(tick); clearTimeout(ring); };
-  }, [endsAt]);
+    if (!endsAt) {
+      notifiedEndsAtRef.current = null;
+      lastCountdownSecRef.current = null;
+      iosSentEndsAtRef.current = null;
+      if (hadRestRef.current) {
+        hadRestRef.current = false;
+        void clearRestNotifications();
+      }
+      document.title = DEFAULT_TITLE;
+      return;
+    }
+
+    hadRestRef.current = true;
+    lastCountdownSecRef.current = null;
+    const current = Date.now();
+    setNow(current);
+    // Nếu mở lại app khi đồng hồ đã hết từ trước thì không bắn lại thông báo cũ.
+    if (endsAt <= current) {
+      notifiedEndsAtRef.current = endsAt;
+    }
+
+    const syncCountdown = (ts: number) => {
+      if (ts >= endsAt) return;
+      const secLeft = Math.max(1, Math.ceil((endsAt - ts) / 1000));
+      if (isIosDevice()) {
+        if (iosSentEndsAtRef.current === endsAt) return;
+        iosSentEndsAtRef.current = endsAt;
+        void updateRestCountdownNotification({ leftSeconds: secLeft, totalSeconds: total, endsAt, label });
+      } else {
+        if (lastCountdownSecRef.current === secLeft) return;
+        lastCountdownSecRef.current = secLeft;
+        void updateRestCountdownNotification({ leftSeconds: secLeft, totalSeconds: total, endsAt, label });
+      }
+    };
+
+    const triggerDone = () => {
+      if (notifiedEndsAtRef.current === endsAt) return;
+      notifiedEndsAtRef.current = endsAt;
+      void clearRestNotifications(['gym-rest-timer']);
+      alarmRing();
+      const body = label ? `Vào set tiếp theo · ${label}` : 'Vào set tiếp theo nào!';
+      void sendSystemNotification('🔔 Hết giờ nghỉ!', body, {
+        tag: 'gym-rest-done',
+        silent: false,
+        renotify: true,
+        requireInteraction: true,
+      });
+      notify({
+        kind: 'rest',
+        title: 'Hết giờ nghỉ!',
+        detail: label ? `Vào set tiếp theo · ${label}` : 'Bắt đầu set tiếp theo.',
+      });
+    };
+
+    const check = () => {
+      const ts = Date.now();
+      setNow(ts);
+      if (ts >= endsAt) triggerDone();
+      else syncCountdown(ts);
+    };
+
+    syncCountdown(current);
+    const tick = setInterval(check, 250);
+    const leftMs = endsAt - current;
+    const ring = leftMs > 0 ? setTimeout(triggerDone, leftMs) : undefined;
+    const onVisible = () => { if (document.visibilityState === 'visible') check(); };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      clearInterval(tick);
+      if (ring !== undefined) clearTimeout(ring);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [endsAt, total, label, notify]);
+
+  // Giữ sáng màn hình trong lúc đang nghỉ (khi trình duyệt hỗ trợ).
+  useEffect(() => {
+    if (!hasRest) return;
+    let active = true;
+    let release: (() => void) | null = null;
+
+    const lock = async () => {
+      release?.();
+      release = null;
+      const fn = await acquireScreenWakeLock();
+      if (!active) fn?.();
+      else release = fn;
+    };
+
+    void lock();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void lock();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onVisible);
+      release?.();
+    };
+  }, [hasRest]);
+
+  // Cập nhật tiêu đề tab để dễ liếc đồng hồ trên màn hình máy tính / đa nhiệm.
+  useEffect(() => {
+    if (!hasRest || !endsAt) {
+      document.title = DEFAULT_TITLE;
+      return;
+    }
+    const diffMs = endsAt - now;
+    if (diffMs > 0) {
+      document.title = `⏱ ${clock(Math.ceil(diffMs / 1000))} · Nghỉ — ${DEFAULT_TITLE}`;
+    } else {
+      const overtime = Math.floor(-diffMs / 1000);
+      document.title = overtime > 0
+        ? `⚠ Lố +${clock(overtime)} — ${DEFAULT_TITLE}`
+        : `🔔 Hết giờ nghỉ! — ${DEFAULT_TITLE}`;
+    }
+    return () => {
+      document.title = DEFAULT_TITLE;
+    };
+  }, [hasRest, endsAt, now]);
 
   if (!data.rest || !data.active) return null;
-  const left = Math.ceil((data.rest.endsAt - now) / 1000);
-  const over = left <= 0;
+  const diffMs = data.rest.endsAt - now;
+  const over = diffMs <= 0;
+  const left = Math.ceil(diffMs / 1000);
+  const overtime = Math.floor(-diffMs / 1000);
+  const late = over && overtime > 0;
   const stop = () => update((d) => ({ ...d, rest: null }));
   const more = () => update((d) => d.rest
-    ? { ...d, rest: { endsAt: Math.max(d.rest.endsAt, Date.now()) + 30_000, total: d.rest.total + 30 } } : d);
+    ? { ...d, rest: { ...d.rest, endsAt: Math.max(d.rest.endsAt, Date.now()) + 30_000, total: d.rest.total + 30 } } : d);
 
   return (
-    <div className={`rest${over ? ' over' : ''}`} role="region" aria-label="Đồng hồ nghỉ">
+    <div className={`rest${over ? ' over' : ''}${late ? ' late' : ''}`} role="region" aria-label="Đồng hồ nghỉ">
       <span className="rest-fill" style={{ transform: `scaleX(${over ? 1 : Math.min(1, left / data.rest.total)})` }} />
-      <p><span>{over ? 'Hết giờ nghỉ' : 'Nghỉ'}</span> {!over && <b>{clock(left)}</b>}</p>
+      <p>
+        {!over && <><span>Nghỉ</span> <b>{clock(left)}</b></>}
+        {over && !late && <><span>Hết giờ</span> <b>0:00</b></>}
+        {late && <><span>Nghỉ lố</span> <b>+{clock(overtime)}</b></>}
+      </p>
       <button type="button" onClick={more}>+30 giây</button>
       <button type="button" onClick={stop}>{over ? 'Tập tiếp' : 'Bỏ qua'}</button>
     </div>

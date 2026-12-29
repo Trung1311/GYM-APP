@@ -1,34 +1,86 @@
-import { useState } from 'react';
 import { WEEKDAYS } from '../lib/format';
 import { useStore } from '../lib/store';
+import { swapUpperLower } from '../lib/workout';
+import type { Program } from '../types';
 
-/** Chọn các thứ tập trong tuần. Chỉ lưu khi đã chọn đủ số buổi của lịch. */
-export function TrainingDays() {
-  const { data, update } = useStore();
-  const [draft, setDraft] = useState<number[] | null>(null);
-  const days = draft ?? data.days;
-  const missing = data.days.length - days.length;
+/** Chọn từng buổi cụ thể (hoặc ngày nghỉ) cho mỗi thứ trong tuần. */
+export function TrainingDays({ program: propProgram }: { program?: Program }) {
+  const { data, update, program: activeProgram } = useStore();
+  const target = propProgram ?? activeProgram;
+  const hasCustom = target.id in data.schedules;
 
-  const toggle = (day: number) => {
-    const next = days.includes(day) ? days.filter((d) => d !== day) : [...days, day].sort((a, b) => a - b);
-    if (next.length < data.days.length) return setDraft(next);
-    setDraft(null);
-    update((d) => ({ ...d, days: next }));
+  const setDay = (day: number, sessionId: string | null) => {
+    const next = target.week.map((cur, i) => (i === day ? sessionId : cur));
+    update((d) => ({ ...d, schedules: { ...d.schedules, [target.id]: next } }));
   };
+
+  const swap = () => {
+    const next = swapUpperLower(target);
+    update((d) => ({ ...d, schedules: { ...d.schedules, [target.id]: next } }));
+  };
+
+  const reset = () => {
+    update((d) => {
+      const { [target.id]: _, ...schedules } = d.schedules;
+      return { ...d, schedules };
+    });
+  };
+
+  const totalDays = target.week.filter((id) => id !== null).length;
+  const upperCount = target.week.filter((id) => target.sessions.find((s) => s.id === id)?.kind === 'upper').length;
+  const lowerCount = target.week.filter((id) => target.sessions.find((s) => s.id === id)?.kind === 'lower').length;
 
   return (
     <section className="training-days">
-      <h2 id="training-days">Ngày tập của bạn</h2>
-      <div className="chips" role="group" aria-labelledby="training-days">
-        {WEEKDAYS.map((name, day) => (
-          <button key={name} type="button" aria-pressed={days.includes(day)} disabled={missing === 0 && !days.includes(day)} onClick={() => toggle(day)}>
-            {name}
+      <h2 id={`training-days-${target.id}`}>Lịch tập trong tuần</h2>
+      <p className="muted">Giáo án {target.name} · chọn buổi cho từng ngày (ví dụ đặt Thứ 2 là Lower, Thứ 3 là Upper).</p>
+      <ul className="schedule-grid" aria-labelledby={`training-days-${target.id}`}>
+        {WEEKDAYS.map((name, day) => {
+          const current = target.week[day] ?? null;
+          return (
+            <li key={name} className="schedule-row">
+              <span className="schedule-day">{name}</span>
+              <div className="chips" role="group" aria-label={name}>
+                <button
+                  type="button"
+                  aria-pressed={current === null}
+                  onClick={() => setDay(day, null)}
+                >
+                  Nghỉ
+                </button>
+                {target.sessions.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className={s.kind}
+                    aria-pressed={current === s.id}
+                    onClick={() => setDay(day, s.id)}
+                  >
+                    {s.name}
+                  </button>
+                ))}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="schedule-actions">
+        <p className="muted" role="status">
+          {totalDays === 0
+            ? 'Chưa có ngày tập nào trong tuần.'
+            : `${totalDays} buổi/tuần (${upperCount} Upper, ${lowerCount} Lower)`}
+        </p>
+        <div className="actions">
+          <button type="button" className="btn" disabled={totalDays === 0} onClick={swap}>
+            Đảo Upper ↔ Lower
           </button>
-        ))}
+          {hasCustom && (
+            <button type="button" className="btn quiet" onClick={reset}>
+              Khôi phục mặc định
+            </button>
+          )}
+        </div>
       </div>
-      <p className="muted" role="status">
-        {missing > 0 ? `Chọn thêm ${missing} ngày nữa để lưu.` : 'Muốn đổi thì bấm bỏ một ngày, rồi chọn ngày khác.'}
-      </p>
     </section>
   );
 }

@@ -1,11 +1,22 @@
-import { useRef, useState } from 'react';
-import { formatDate, formatNumber } from '../lib/format';
+import { Fragment, useRef, useState } from 'react';
+import { clock, formatDate, formatNumber } from '../lib/format';
+import { workoutPrMap, type PrHit } from '../lib/pr';
 import { parseData } from '../lib/storage';
 import { useStore } from '../lib/store';
 import { progress, volume } from '../lib/workout';
 import type { SetLog } from '../types';
 
 const setText = (s: SetLog) => `${s.kg || 0}\u00a0kg\u00a0×\u00a0${s.reps}`;
+
+function renderSetCell(s: SetLog, pr?: PrHit) {
+  return (
+    <>
+      {setText(s)}
+      {pr && <> <span className="tag pr" title={pr.detail}>PR</span></>}
+      {(s.restOverSeconds ?? 0) > 0 && <span className="late-note"> (lố +{clock(s.restOverSeconds!)})</span>}
+    </>
+  );
+}
 
 function Backup() {
   const { data, update } = useStore();
@@ -62,29 +73,52 @@ export function History() {
         </div>
       )}
       <ul className="history">
-        {data.history.map((w) => (
-          <li key={w.id}>
-            <details>
-              <summary>
-                <span className={`dot ${w.kind}`} aria-hidden="true" />
-                <span><b>{w.title}</b><span>{formatDate(w.startedAt)}</span></span>
-                <span className="sum">
-                  {progress(w).done} set, {Math.max(1, Math.round((Date.parse(w.finishedAt ?? w.startedAt) - Date.parse(w.startedAt)) / 60000))} phút
-                  <span>{formatNumber(volume(w))} kg tổng cộng</span>
-                </span>
-              </summary>
-              <table>
-                <tbody>
-                  {w.entries.flatMap((e) => [
-                    e.sets.length > 0 && <tr key={e.key}><th scope="row">{e.name}</th><td>{e.sets.map(setText).join(', ')}</td></tr>,
-                    e.superset && <tr key={`${e.key}-s`}><th scope="row">{e.superset.name} (superset)</th><td>{setText(e.superset.set)}</td></tr>,
-                  ])}
-                </tbody>
-              </table>
-              <button type="button" className="btn quiet danger" onClick={() => remove(w.id, w.title)}>Xóa buổi này</button>
-            </details>
-          </li>
-        ))}
+        {data.history.map((w, idx) => {
+          const prs = workoutPrMap(w, data.history.slice(idx + 1));
+          return (
+            <li key={w.id}>
+              <details>
+                <summary>
+                  <span className={`dot ${w.kind}`} aria-hidden="true" />
+                  <span>
+                    <b>{w.title} {prs.size > 0 && <span className="tag pr">{prs.size} PR</span>}</b>
+                    <span>{formatDate(w.startedAt)}</span>
+                  </span>
+                  <span className="sum">
+                    {progress(w).done} set, {Math.max(1, Math.round((Date.parse(w.finishedAt ?? w.startedAt) - Date.parse(w.startedAt)) / 60000))} phút
+                    <span>{formatNumber(volume(w))} kg tổng cộng</span>
+                  </span>
+                </summary>
+                <table>
+                  <tbody>
+                    {w.entries.flatMap((e) => [
+                      e.sets.length > 0 && (
+                        <tr key={e.key}>
+                          <th scope="row">{e.name}</th>
+                          <td>
+                            {e.sets.map((s, i) => (
+                              <Fragment key={i}>
+                                {i > 0 && ', '}
+                                {renderSetCell(s, prs.get(`${e.key}:${i}`))}
+                              </Fragment>
+                            ))}
+                          </td>
+                        </tr>
+                      ),
+                      e.superset && (
+                        <tr key={`${e.key}-s`}>
+                          <th scope="row">{e.superset.name} (superset)</th>
+                          <td>{renderSetCell(e.superset.set, prs.get(`${e.key}:super`))}</td>
+                        </tr>
+                      ),
+                    ])}
+                  </tbody>
+                </table>
+                <button type="button" className="btn quiet danger" onClick={() => remove(w.id, w.title)}>Xóa buổi này</button>
+              </details>
+            </li>
+          );
+        })}
       </ul>
       <Backup />
     </>

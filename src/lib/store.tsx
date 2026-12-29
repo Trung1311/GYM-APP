@@ -3,7 +3,7 @@ import { EXERCISES } from '../data/exercises';
 import { PROGRAMS } from '../data/programs';
 import type { AppData, Exercise, Program } from '../types';
 import { load, save } from './storage';
-import { withDays } from './workout';
+import { applySchedule } from './workout';
 
 interface Store {
   data: AppData;
@@ -36,7 +36,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
   const byId = useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises]);
   const find = useCallback((id: string) => byId.get(id), [byId]);
-  const programs = useMemo(() => PROGRAMS.map((p) => withDays(p, data.days)), [data.days]);
+  const programs = useMemo(
+    () => PROGRAMS.map((p) => applySchedule(p, data.days, data.schedules)),
+    [data.days, data.schedules],
+  );
   const program = programs.find((p) => p.id === data.programId) ?? programs[0]!;
 
   return <Context value={{ data, update, exercises, find, programs, program, saveFailed }}>{children}</Context>;

@@ -2,7 +2,8 @@ import { Cues } from '../components/Guide';
 import { VideoPlayer } from '../components/Video';
 import { muscleLabel } from '../data/muscles';
 import { PROGRAMS } from '../data/programs';
-import { formatDate } from '../lib/format';
+import { formatDate, formatNumber } from '../lib/format';
+import { exerciseBest } from '../lib/pr';
 import { go } from '../lib/router';
 import { useStore } from '../lib/store';
 import { pastSets } from '../lib/workout';
@@ -18,6 +19,7 @@ export function ExerciseDetail({ id }: { id: string }) {
     .filter((s) => s.items.some((i) => i.options.includes(id) || i.superset === id))
     .map((s) => ({ program: p, session: s })));
   const past = pastSets(data.history, id).slice(0, 5);
+  const best = exerciseBest(data.history, id);
 
   const remove = () => {
     if (!confirm(`Xóa bài "${exercise.name}"? Nhật ký đã tập vẫn được giữ.`)) return;
@@ -58,6 +60,21 @@ export function ExerciseDetail({ id }: { id: string }) {
           <div><dt>Dụng cụ</dt><dd>{exercise.equipment || 'Chưa ghi'}</dd></div>
           {exercise.nameWhy && <div><dt>Vì sao gọi như vậy</dt><dd>{exercise.nameWhy}</dd></div>}
         </dl>
+        {best.count > 0 && (
+          <section className="pr-box">
+            <h2>Kỷ lục cá nhân (PR)</h2>
+            <dl className="facts">
+              {best.maxKg > 0 ? (
+                <>
+                  <div><dt>Tạ nặng nhất</dt><dd><b>{formatNumber(best.maxKg)} kg × {best.maxKgReps}</b></dd></div>
+                  <div><dt>Ước tính 1RM</dt><dd><b>{formatNumber(best.best1rm)} kg</b> ({formatNumber(best.best1rmKg)} kg × {best.best1rmReps})</dd></div>
+                </>
+              ) : (
+                <div><dt>Nhiều reps nhất</dt><dd><b>{best.maxReps} reps</b></dd></div>
+              )}
+            </dl>
+          </section>
+        )}
         <section>
           <h2><label htmlFor="note">Ghi chú của bạn</label></h2>
           <textarea

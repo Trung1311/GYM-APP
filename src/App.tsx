@@ -1,5 +1,6 @@
 import { GuideProvider } from './components/Guide';
 import { RestTimer } from './components/RestTimer';
+import { ToastProvider } from './components/Toast';
 import { useRoute } from './lib/router';
 import { useStore } from './lib/store';
 import { ExerciseDetail } from './pages/ExerciseDetail';
@@ -38,24 +39,26 @@ export function App() {
   const { saveFailed } = useStore();
   const current = path[0] === 'tap' ? '' : path[0] ?? '';
   return (
-    <GuideProvider>
-      <nav className="nav" aria-label="Chính">
-        <a className="brand" href="#/">Sổ tập gym</a>
-        <ul>
-          {NAV.map((n) => (
-            <li key={n.path}>
-              <a href={`#/${n.path}`} aria-current={current === n.path ? 'page' : undefined}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d={n.icon} /></svg>{n.label}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      <main>
-        {saveFailed && <p className="error banner" role="alert">Trình duyệt không cho lưu dữ liệu. Buổi tập sẽ mất khi đóng trang. Hãy tắt chế độ ẩn danh hoặc giải phóng bộ nhớ.</p>}
-        <Page path={path} />
-      </main>
-      <RestTimer />
-    </GuideProvider>
+    <ToastProvider>
+      <GuideProvider>
+        <nav className="nav" aria-label="Chính">
+          <a className="brand" href="#/">Sổ tập gym</a>
+          <ul>
+            {NAV.map((n) => (
+              <li key={n.path}>
+                <a href={`#/${n.path}`} aria-current={current === n.path ? 'page' : undefined}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d={n.icon} /></svg>{n.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <main>
+          {saveFailed && <p className="error banner" role="alert">Trình duyệt không cho lưu dữ liệu. Buổi tập sẽ mất khi đóng trang. Hãy tắt chế độ ẩn danh hoặc giải phóng bộ nhớ.</p>}
+          <Page path={path} />
+        </main>
+        <RestTimer />
+      </GuideProvider>
+    </ToastProvider>
   );
 }

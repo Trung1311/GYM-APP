@@ -85,6 +85,45 @@ export function withDays(program: Program, days: number[]): Program {
   return { ...program, week: program.week.map((_, day) => order[days.indexOf(day)] ?? null) };
 }
 
+/** Áp dụng lịch tùy chỉnh của riêng giáo án nếu hợp lệ, nếu không thì dùng `days`. */
+export function applySchedule(
+  program: Program,
+  days: number[],
+  schedules?: Record<string, (string | null)[]>,
+): Program {
+  const custom = schedules?.[program.id];
+  if (
+    custom
+    && custom.length === 7
+    && custom.every((id) => id === null || program.sessions.some((s) => s.id === id))
+  ) {
+    return { ...program, week: custom };
+  }
+  return withDays(program, days);
+}
+
+/** Đảo chỗ các buổi Upper và Lower trong tuần hiện tại, giữ nguyên ngày nghỉ. */
+export function swapUpperLower(program: Program): (string | null)[] {
+  const kindOf = (id: string | null) =>
+    id === null ? null : program.sessions.find((s) => s.id === id)?.kind ?? null;
+  const currentUpper = program.week.filter((id): id is string => kindOf(id) === 'upper');
+  const currentLower = program.week.filter((id): id is string => kindOf(id) === 'lower');
+  const upperIds = currentUpper.length > 0
+    ? currentUpper
+    : program.sessions.filter((s) => s.kind === 'upper').map((s) => s.id);
+  const lowerIds = currentLower.length > 0
+    ? currentLower
+    : program.sessions.filter((s) => s.kind === 'lower').map((s) => s.id);
+  let u = 0;
+  let l = 0;
+  return program.week.map((id) => {
+    const kind = kindOf(id);
+    if (kind === 'upper' && lowerIds.length > 0) return lowerIds[l++ % lowerIds.length]!;
+    if (kind === 'lower' && upperIds.length > 0) return upperIds[u++ % upperIds.length]!;
+    return id;
+  });
+}
+
 /** Số set mỗi tuần cho từng nhóm cơ. Superset tính là một set. */
 export function weeklySets(program: Program, find: Lookup): Map<Muscle, number> {
   const out = new Map<Muscle, number>();
