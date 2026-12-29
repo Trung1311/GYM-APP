@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { clock } from '../lib/format';
+import { isNativeApp, NativeRestTimer } from '../lib/nativeTimer';
 import {
   acquireScreenWakeLock,
   clearRestNotifications,
@@ -27,14 +28,33 @@ export function RestTimer() {
   const iosSentEndsAtRef = useRef<number | null>(null);
   const hadRestRef = useRef(false);
 
+  // Khi người dùng bấm "Bỏ qua" ngay trên thông báo màn hình khóa Android.
   useEffect(() => {
+    if (!isNativeApp()) return;
+    let active = true;
+    let remove: (() => void) | undefined;
+    void NativeRestTimer.addListener('skipRest', () => {
+      update((d) => ({ ...d, rest: null }));
+    }).then((handle) => {
+      if (active) remove = () => { void handle.remove(); };
+      else void handle.remove();
+    }).catch(() => {});
+    return () => {
+      active = false;
+      remove?.();
+    };
+  }, [update]);
+
+  useEffect(() => {
+    const native = isNativeApp();
     if (!endsAt) {
       notifiedEndsAtRef.current = null;
       lastCountdownSecRef.current = null;
       iosSentEndsAtRef.current = null;
       if (hadRestRef.current) {
         hadRestRef.current = false;
-        void clearRestNotifications();
+        if (native) void NativeRestTimer.stop().catch(() => {});
+        else void clearRestNotifications();
       }
       document.title = DEFAULT_TITLE;
       return;
@@ -47,10 +67,12 @@ export function RestTimer() {
     // Nếu mở lại app khi đồng hồ đã hết từ trước thì không bắn lại thông báo cũ.
     if (endsAt <= current) {
       notifiedEndsAtRef.current = endsAt;
+    } else if (native) {
+      void NativeRestTimer.start({ endsAt, totalSeconds: total, label }).catch(() => {});
     }
 
     const syncCountdown = (ts: number) => {
-      if (ts >= endsAt) return;
+      if (native || ts >= endsAt) return;
       const secLeft = Math.max(1, Math.ceil((endsAt - ts) / 1000));
       if (isIosDevice()) {
         if (iosSentEndsAtRef.current === endsAt) return;
@@ -66,15 +88,17 @@ export function RestTimer() {
     const triggerDone = () => {
       if (notifiedEndsAtRef.current === endsAt) return;
       notifiedEndsAtRef.current = endsAt;
-      void clearRestNotifications(['gym-rest-timer']);
-      alarmRing();
-      const body = label ? `Vào set tiếp theo · ${label}` : 'Vào set tiếp theo nào!';
-      void sendSystemNotification('🔔 Hết giờ nghỉ!', body, {
-        tag: 'gym-rest-done',
-        silent: false,
-        renotify: true,
-        requireInteraction: true,
-      });
+      if (!native) {
+        void clearRestNotifications(['gym-rest-timer']);
+        alarmRing();
+        const body = label ? `Vào set tiếp theo · ${label}` : 'Vào set tiếp theo nào!';
+        void sendSystemNotification('🔔 Hết giờ nghỉ!', body, {
+          tag: 'gym-rest-done',
+          silent: false,
+          renotify: true,
+          requireInteraction: true,
+        });
+      }
       notify({
         kind: 'rest',
         title: 'Hết giờ nghỉ!',

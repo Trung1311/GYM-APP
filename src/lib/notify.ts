@@ -1,4 +1,5 @@
 import { clock, formatClockTime } from './format';
+import { isNativeApp, NativeRestTimer } from './nativeTimer';
 
 export type NotificationState = 'unsupported' | 'ios-needs-pwa' | 'default' | 'granted' | 'denied';
 
@@ -26,13 +27,25 @@ function isStandalone(): boolean {
 
 export function getNotificationState(): NotificationState {
   if (typeof window === 'undefined') return 'unsupported';
+  if (isNativeApp()) return 'default';
   const iosNeedsPwa = isIosDevice() && !isStandalone();
   if (!('Notification' in window)) return iosNeedsPwa ? 'ios-needs-pwa' : 'unsupported';
   if (iosNeedsPwa) return 'ios-needs-pwa';
   return Notification.permission;
 }
 
+export async function checkNativeNotificationState(): Promise<NotificationState> {
+  if (!isNativeApp()) return getNotificationState();
+  try {
+    const res = await NativeRestTimer.checkPermissions();
+    return res.granted ? 'granted' : 'default';
+  } catch {
+    return 'default';
+  }
+}
+
 export function registerServiceWorker(): void {
+  if (isNativeApp()) return;
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
   window.addEventListener('load', () => {
     void navigator.serviceWorker.register('./sw.js').catch(() => {
@@ -42,6 +55,14 @@ export function registerServiceWorker(): void {
 }
 
 export async function requestNotificationPermission(): Promise<NotificationState> {
+  if (isNativeApp()) {
+    try {
+      const res = await NativeRestTimer.requestPermissions();
+      return res.granted ? 'granted' : 'denied';
+    } catch {
+      return 'denied';
+    }
+  }
   if (typeof window === 'undefined' || !('Notification' in window)) return getNotificationState();
   try {
     await Notification.requestPermission();
