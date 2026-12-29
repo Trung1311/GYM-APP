@@ -1,7 +1,8 @@
 import { Barbell } from '../components/Barbell';
 import { SessionList } from '../components/SessionList';
+import { TrainingDays } from '../components/TrainingDays';
 import { MUSCLES } from '../data/muscles';
-import { PROGRAMS, PROGRAM_INFO } from '../data/programs';
+import { PROGRAM_INFO } from '../data/programs';
 import { useStore } from '../lib/store';
 import { sessionSets, weeklySets } from '../lib/workout';
 import type { Program } from '../types';
@@ -18,14 +19,16 @@ function UseButton({ program }: { program: Program }) {
 }
 
 export function Programs() {
+  const { programs } = useStore();
   return (
     <>
       <header className="page-head">
         <h1>Giáo án Upper / Lower</h1>
         <p>Upper là buổi thân trên, Lower là buổi thân dưới. Cả ba lịch đều tập 4 buổi một tuần.</p>
       </header>
+      <TrainingDays />
       <ul className="programs">
-        {PROGRAMS.map((p) => (
+        {programs.map((p) => (
           <li key={p.id}>
             <div className="section-head">
               <div><h2><a href={`#/giao-an/${p.id}`}>{p.name}</a></h2><p>{p.summary}</p></div>
@@ -60,8 +63,8 @@ export function Programs() {
 }
 
 export function ProgramDetail({ id }: { id: string }) {
-  const { find } = useStore();
-  const program = PROGRAMS.find((p) => p.id === id);
+  const { find, programs } = useStore();
+  const program = programs.find((p) => p.id === id);
   if (!program) return <NotFound what="giáo án này" />;
   const sets = weeklySets(program, find);
   const max = Math.max(...sets.values());

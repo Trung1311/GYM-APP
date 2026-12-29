@@ -5,7 +5,7 @@ import type { Workout } from '../types';
 import { plain, toNumber, weekdayIndex } from './format';
 import { emptyData, parseData } from './storage';
 import { parseVideo } from './video';
-import { finishWorkout, pastSets, sessionSets, shouldAddWeight, startWorkout, volume, weeklySets } from './workout';
+import { finishWorkout, pastSets, sessionSets, shouldAddWeight, startWorkout, volume, weeklySets, withDays } from './workout';
 
 const find = (id: string) => EXERCISES.find((e) => e.id === id);
 const program = PROGRAMS[0]!;
@@ -87,6 +87,26 @@ describe('buổi tập', () => {
     // Hai buổi Upper: mỗi buổi 5 set ngực (4 bài đẩy và ép, 1 bài pullover).
     expect(weeklySets(program, find).get('chest')).toBe(10);
     expect(weeklySets(program, find).get('quads')).toBe(8);
+  });
+});
+
+describe('ngày tập', () => {
+  test('xếp các buổi theo thứ tự vào ngày đã chọn, lịch nào cũng đủ buổi', () => {
+    expect(withDays(program, [0, 2, 3, 6]).week).toEqual(['upper', null, 'lower', 'upper', null, null, 'lower']);
+    for (const p of PROGRAMS) {
+      const kept = withDays(p, [1, 3, 4, 5]).week;
+      expect(kept.map((s) => s !== null)).toEqual([false, true, false, true, true, true, false]);
+      expect(kept.filter(Boolean)).toEqual(p.week.filter(Boolean));
+      expect(weeklySets(withDays(p, [1, 3, 4, 5]), find)).toEqual(weeklySets(p, find));
+    }
+  });
+  test('dữ liệu cũ chưa có ngày tập, hoặc ngày tập sai, thì dùng ngày mặc định', () => {
+    const { days, ...old } = { ...emptyData(), notes: { rdl: 'giữ lại' } };
+    expect(parseData(JSON.stringify(old))).toEqual({ ...old, days });
+    for (const bad of [[0, 1, 2], [0, 0, 1, 2], [3, 2, 1, 0], [0, 1, 2, 7], [0, 1, 2, 2.5], 'x']) {
+      expect(parseData(JSON.stringify({ ...old, days: bad }))?.days).toEqual(days);
+    }
+    expect(parseData(JSON.stringify({ ...old, days: [1, 3, 4, 5] }))?.days).toEqual([1, 3, 4, 5]);
   });
 });
 

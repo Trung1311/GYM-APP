@@ -131,6 +131,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .chips button { min-height: 40px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 20px; background: none; }
 .chips button:hover { border-color: var(--steel); }
 .chips [aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.chips + .muted { margin-top: 10px; }
 .group h2 span { color: var(--muted); font-weight: 600; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 22px 18px; }
 .cards a { display: grid; text-decoration: none; }

@@ -28,6 +28,10 @@ const upperFull: ProgramItem[] = [
   light(1, ['straight-bar-pushdown'], 'overhead-extension'),
 ];
 
+/** Thứ 2, thứ 4, thứ 5, Chủ nhật. Đổi được trong web, ở trang Giáo án. */
+export const DEFAULT_DAYS = [0, 2, 3, 6];
+
+// `week` là lịch gốc trong tài liệu. Web xếp lại các buổi vào ngày tập đã chọn, giữ nguyên thứ tự buổi.
 export const PROGRAMS: Program[] = [
   {
     id: 'dong-deu',

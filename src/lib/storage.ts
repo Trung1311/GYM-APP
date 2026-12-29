@@ -1,11 +1,11 @@
 import { MUSCLES } from '../data/muscles';
-import { PROGRAMS } from '../data/programs';
+import { DEFAULT_DAYS, PROGRAMS } from '../data/programs';
 import type { AppData, Exercise, SetLog, Workout } from '../types';
 
 const KEY = 'gym-app';
 
 export const emptyData = (): AppData => ({
-  version: 1, programId: PROGRAMS[0]!.id, custom: [], overrides: {}, notes: {}, active: null, rest: null, history: [],
+  version: 1, programId: PROGRAMS[0]!.id, days: DEFAULT_DAYS, custom: [], overrides: {}, notes: {}, active: null, rest: null, history: [],
 });
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -29,6 +29,10 @@ const isWorkout = (v: unknown): v is Workout =>
     && Array.isArray(e.sets) && e.sets.every(isSet)
     && (e.superset === null || (isObject(e.superset) && isString(e.superset.exerciseId) && isString(e.superset.name) && isSet(e.superset.set))));
 
+const isDays = (v: unknown): v is number[] =>
+  Array.isArray(v) && v.length === DEFAULT_DAYS.length
+  && v.every((d, i) => Number.isInteger(d) && d >= 0 && d <= 6 && (i === 0 || d > v[i - 1]));
+
 /** Kiểm tra dữ liệu đọc từ file hoặc trình duyệt. Trả về null nếu không đúng định dạng. */
 export function parseData(json: string): AppData | null {
   let v: unknown;
@@ -48,6 +52,7 @@ export function parseData(json: string): AppData | null {
   return {
     version: 1,
     programId: PROGRAMS.some((p) => p.id === v.programId) ? (v.programId as string) : PROGRAMS[0]!.id,
+    days: isDays(v.days) ? v.days : DEFAULT_DAYS,
     custom: v.custom, overrides: v.overrides as AppData['overrides'], notes: v.notes as AppData['notes'],
     active: v.active, rest, history: v.history,
   };

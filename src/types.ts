@@ -89,6 +89,8 @@ export interface Rest {
 export interface AppData {
   version: 1;
   programId: string;
+  /** Các thứ tập trong tuần, 0 là Thứ 2, xếp tăng dần. */
+  days: number[];
   /** Bài tự thêm. */
   custom: Exercise[];
   /** Bản đã sửa của các bài có sẵn. */

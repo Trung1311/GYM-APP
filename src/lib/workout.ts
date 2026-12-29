@@ -79,6 +79,12 @@ export function shouldAddWeight(last: PastSets | undefined, reps: string) {
   return !!last && Number.isFinite(top) && last.sets.every((s) => (toNumber(s.reps) ?? 0) >= top);
 }
 
+/** Xếp các buổi của lịch vào những ngày tập đã chọn, giữ nguyên thứ tự buổi. */
+export function withDays(program: Program, days: number[]): Program {
+  const order = program.week.filter((id) => id !== null);
+  return { ...program, week: program.week.map((_, day) => order[days.indexOf(day)] ?? null) };
+}
+
 /** Số set mỗi tuần cho từng nhóm cơ. Superset tính là một set. */
 export function weeklySets(program: Program, find: Lookup): Map<Muscle, number> {
   const out = new Map<Muscle, number>();

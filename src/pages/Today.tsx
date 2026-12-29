@@ -25,7 +25,7 @@ export function Today() {
     <>
       <header className="page-head">
         <h1>{day === today ? 'Hôm nay' : WEEKDAYS[day]}: {session?.name ?? 'nghỉ'}</h1>
-        <p>Giáo án {program.name}. <a href="#/giao-an">Đổi giáo án</a></p>
+        <p>Giáo án {program.name}. <a href="#/giao-an">Đổi giáo án hoặc ngày tập</a></p>
       </header>
       <Barbell program={program} today={today} selected={day} onSelect={setDay} />
 

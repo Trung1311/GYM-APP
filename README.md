@@ -25,7 +25,7 @@ Mở địa chỉ hiện ra, thường là `http://localhost:5173`.
 - **Hôm nay**: buổi tập theo thứ trong tuần, bấm để bắt đầu.
 - **Đang tập**: ghi kg và reps từng set, tự đếm giờ nghỉ, xem video tại chỗ, nhắc số lần trước.
 - **Bài tập**: 31 bài theo phần cơ, tìm không cần gõ dấu, thêm, sửa, xóa, ghi chú.
-- **Giáo án**: 3 lịch 4 buổi/tuần và số set mỗi tuần theo phần cơ.
+- **Giáo án**: 3 lịch 4 buổi/tuần, chọn 4 ngày tập trong tuần, và số set mỗi tuần theo phần cơ.
 - **Nhật ký**: các buổi đã tập, sao lưu và khôi phục bằng file.
 
 ## Sửa dữ liệu gốc
