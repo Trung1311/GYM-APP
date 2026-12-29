@@ -22,11 +22,19 @@ export const useGuide = () => useContext(OpenGuide);
 export function GuideProvider({ children }: { children: ReactNode }) {
   const { find, data } = useStore();
   const [id, setId] = useState<string | null>(null);
+  const [readyId, setReadyId] = useState<string | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const exercise = id ? find(id) : undefined;
 
   useEffect(() => {
-    if (exercise && !dialog.current?.open) dialog.current?.showModal();
+    if (!exercise) {
+      setReadyId(null);
+      return;
+    }
+    if (!dialog.current?.open) dialog.current?.showModal();
+    // Chờ hộp thoại mở xong và ổn định bố cục 1 frame rồi mới gắn iframe để Drive đo đúng tỉ lệ.
+    const frame = requestAnimationFrame(() => setReadyId(exercise.id));
+    return () => cancelAnimationFrame(frame);
   }, [exercise]);
 
   const close = () => dialog.current?.close();
@@ -34,7 +42,8 @@ export function GuideProvider({ children }: { children: ReactNode }) {
     <OpenGuide.Provider value={setId}>
       {children}
       <dialog
-        ref={dialog} className="guide" aria-labelledby="guide-title" onClose={() => setId(null)}
+        ref={dialog} className="guide" aria-labelledby="guide-title"
+        onClose={() => { setId(null); setReadyId(null); }}
         onClick={(e) => { if (e.target === dialog.current) close(); }}
       >
         {exercise && (
@@ -46,7 +55,9 @@ export function GuideProvider({ children }: { children: ReactNode }) {
               </div>
               <button type="button" className="btn quiet" onClick={close}>Đóng</button>
             </header>
-            <VideoPlayer key={exercise.id} exercise={exercise} />
+            {readyId === exercise.id
+              ? <VideoPlayer key={exercise.id} exercise={exercise} />
+              : <div className="video" aria-hidden="true" />}
             <Cues exercise={exercise} />
             {data.notes[exercise.id] && <p className="note-view">Ghi chú của bạn: {data.notes[exercise.id]}</p>}
             <a className="btn" href={`#/bai-tap/${exercise.id}`} onClick={close}>Xem trang bài tập</a>

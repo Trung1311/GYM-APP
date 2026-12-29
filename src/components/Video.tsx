@@ -9,7 +9,7 @@ export function VideoPlayer({ exercise }: { exercise: Exercise }) {
     <figure className="video-box">
       <div className="video">
         {video.kind === 'frame'
-          ? <iframe src={video.src} title={`Video hướng dẫn ${exercise.name}`} allow="autoplay; fullscreen; encrypted-media" allowFullScreen />
+          ? <iframe src={video.src} title={`Video hướng dẫn ${exercise.name}`} allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowFullScreen />
           : <video src={video.src} controls playsInline preload="metadata" />}
       </div>
       <figcaption>
