@@ -49,9 +49,43 @@ jobs:
           name: android-apk
           path: so-tap-gym.apk
 
+  release-android:
+    name: Publish Android APK to Release
+    needs: [build-android]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-mobile-latest
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: release-assets
+
+      - name: Create or update mobile-latest release with Android APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="mobile-latest"
+          NOTES="Bản app native Sổ tập gym tự động build từ commit ${GITHUB_SHA::7}:
+          - **Android (\`so-tap-gym.apk\`)**: Tải về và bấm cài đặt. Hỗ trợ đồng hồ đếm ngược từng giây ngay trên màn hình khóa & thanh thông báo, chuông báo hết giờ khi khóa máy.
+          - **iOS (\`so-tap-gym-ios.ipa\`)**: Bản IPA chưa ký (cài qua AltStore / SideStore / Sideloadly hoặc ký bằng Xcode). Có Live Activity & Dynamic Island đếm ngược từng giây + chuông báo hết giờ."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/so-tap-gym.apk --clobber
+            gh release edit "$TAG" --notes "$NOTES" --latest
+          else
+            gh release create "$TAG" release-assets/so-tap-gym.apk \
+              --title "Sổ tập gym Mobile (Android & iOS)" \
+              --notes "$NOTES" \
+              --latest
+          fi
+
   build-ios:
     name: Build iOS IPA (Live Activity)
-    runs-on: macos-latest
+    runs-on: macos-15-intel
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -96,37 +130,34 @@ jobs:
           name: ios-ipa
           path: so-tap-gym-ios.ipa
 
-  release:
-    name: Publish GitHub Release (mobile-latest)
-    needs: [build-android, build-ios]
+  release-ios:
+    name: Publish iOS IPA to Release
+    needs: [build-ios]
     runs-on: ubuntu-latest
+    concurrency:
+      group: release-mobile-latest
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: android-apk
-          path: release-assets
 
       - uses: actions/download-artifact@v4
         with:
           name: ios-ipa
           path: release-assets
 
-      - name: Create or update mobile-latest release
+      - name: Create or update mobile-latest release with iOS IPA
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="mobile-latest"
           NOTES="Bản app native Sổ tập gym tự động build từ commit ${GITHUB_SHA::7}:
-          - **Android (`so-tap-gym.apk`)**: Tải về và bấm cài đặt. Hỗ trợ đồng hồ đếm ngược từng giây ngay trên màn hình khóa & thanh thông báo, chuông báo hết giờ khi khóa máy.
-          - **iOS (`so-tap-gym-ios.ipa`)**: Bản IPA chưa ký (cài qua AltStore / SideStore / Sideloadly hoặc ký bằng Xcode). Có Live Activity & Dynamic Island đếm ngược từng giây + chuông báo hết giờ.
-          "
+          - **Android (\`so-tap-gym.apk\`)**: Tải về và bấm cài đặt. Hỗ trợ đồng hồ đếm ngược từng giây ngay trên màn hình khóa & thanh thông báo, chuông báo hết giờ khi khóa máy.
+          - **iOS (\`so-tap-gym-ios.ipa\`)**: Bản IPA chưa ký (cài qua AltStore / SideStore / Sideloadly hoặc ký bằng Xcode). Có Live Activity & Dynamic Island đếm ngược từng giây + chuông báo hết giờ."
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-assets/so-tap-gym.apk release-assets/so-tap-gym-ios.ipa --clobber
+            gh release upload "$TAG" release-assets/so-tap-gym-ios.ipa --clobber
             gh release edit "$TAG" --notes "$NOTES" --latest
           else
-            gh release create "$TAG" release-assets/so-tap-gym.apk release-assets/so-tap-gym-ios.ipa \
+            gh release create "$TAG" release-assets/so-tap-gym-ios.ipa \
               --title "Sổ tập gym Mobile (Android & iOS)" \
               --notes "$NOTES" \
               --latest
