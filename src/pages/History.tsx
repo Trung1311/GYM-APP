@@ -1,0 +1,92 @@
+import { useRef, useState } from 'react';
+import { formatDate, formatNumber } from '../lib/format';
+import { parseData } from '../lib/storage';
+import { useStore } from '../lib/store';
+import { progress, volume } from '../lib/workout';
+import type { SetLog } from '../types';
+
+const setText = (s: SetLog) => `${s.kg || 0}\u00a0kg\u00a0×\u00a0${s.reps}`;
+
+function Backup() {
+  const { data, update } = useStore();
+  const file = useRef<HTMLInputElement>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const download = () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    const a = document.createElement('a');
+    const now = new Date();
+    a.href = url;
+    a.download = `so-tap-gym-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  const restore = async (f: File) => {
+    const next = parseData(await f.text());
+    if (!next) return setMessage({ ok: false, text: 'File này không phải bản sao lưu của Sổ tập gym, nên dữ liệu được giữ nguyên.' });
+    if (!confirm(`Thay toàn bộ dữ liệu hiện tại bằng bản sao lưu có ${next.history.length} buổi tập?`)) return;
+    update(() => next);
+    setMessage({ ok: true, text: `Đã khôi phục ${next.history.length} buổi tập.` });
+  };
+
+  return (
+    <section className="backup">
+      <h2>Sao lưu</h2>
+      <p>Dữ liệu nằm trên trình duyệt này. Xóa dữ liệu duyệt web hoặc đổi máy sẽ mất, nên thỉnh thoảng hãy tải một bản về.</p>
+      <div className="form-actions">
+        <button type="button" className="btn" onClick={download}>Tải bản sao lưu</button>
+        <button type="button" className="btn quiet" onClick={() => file.current?.click()}>Khôi phục từ file</button>
+        <input ref={file} type="file" accept="application/json,.json" hidden aria-label="Chọn file sao lưu"
+          onChange={(e) => { const f = e.target.files?.[0]; if (f) void restore(f); e.target.value = ''; }} />
+      </div>
+      {message && <p className={message.ok ? 'muted' : 'error'} role="status">{message.text}</p>}
+    </section>
+  );
+}
+
+export function History() {
+  const { data, update } = useStore();
+  const remove = (id: string, title: string) => {
+    if (confirm(`Xóa buổi "${title}" khỏi nhật ký?`)) update((d) => ({ ...d, history: d.history.filter((w) => w.id !== id) }));
+  };
+  return (
+    <>
+      <header className="page-head">
+        <h1>Nhật ký</h1>
+        {data.history.length > 0 && <p>{data.history.length} buổi đã tập</p>}
+      </header>
+      {data.history.length === 0 && (
+        <div className="empty">
+          <p>Chưa có buổi nào. Tập xong và bấm “Kết thúc và lưu” thì buổi đó sẽ hiện ở đây.</p>
+          <a className="btn solid" href="#/">Xem buổi hôm nay</a>
+        </div>
+      )}
+      <ul className="history">
+        {data.history.map((w) => (
+          <li key={w.id}>
+            <details>
+              <summary>
+                <span className={`dot ${w.kind}`} aria-hidden="true" />
+                <span><b>{w.title}</b><span>{formatDate(w.startedAt)}</span></span>
+                <span className="sum">
+                  {progress(w).done} set, {Math.max(1, Math.round((Date.parse(w.finishedAt ?? w.startedAt) - Date.parse(w.startedAt)) / 60000))} phút
+                  <span>{formatNumber(volume(w))} kg tổng cộng</span>
+                </span>
+              </summary>
+              <table>
+                <tbody>
+                  {w.entries.flatMap((e) => [
+                    e.sets.length > 0 && <tr key={e.key}><th scope="row">{e.name}</th><td>{e.sets.map(setText).join(', ')}</td></tr>,
+                    e.superset && <tr key={`${e.key}-s`}><th scope="row">{e.superset.name} (superset)</th><td>{setText(e.superset.set)}</td></tr>,
+                  ])}
+                </tbody>
+              </table>
+              <button type="button" className="btn quiet danger" onClick={() => remove(w.id, w.title)}>Xóa buổi này</button>
+            </details>
+          </li>
+        ))}
+      </ul>
+      <Backup />
+    </>
+  );
+}

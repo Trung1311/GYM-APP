@@ -1,0 +1,61 @@
+import { GuideProvider } from './components/Guide';
+import { RestTimer } from './components/RestTimer';
+import { useRoute } from './lib/router';
+import { useStore } from './lib/store';
+import { ExerciseDetail } from './pages/ExerciseDetail';
+import { ExerciseForm } from './pages/ExerciseForm';
+import { History } from './pages/History';
+import { Library } from './pages/Library';
+import { NotFound } from './pages/NotFound';
+import { ProgramDetail, Programs } from './pages/Programs';
+import { Today } from './pages/Today';
+import { WorkoutPage } from './pages/WorkoutPage';
+
+const NAV = [
+  { path: '', label: 'Hôm nay', icon: 'M2 12h20M6 6v12M18 6v12M9 8v8M15 8v8' },
+  { path: 'bai-tap', label: 'Bài tập', icon: 'M4 5h16v14H4zM10 9l5 3-5 3z' },
+  { path: 'giao-an', label: 'Giáo án', icon: 'M5 4h14v16H5zM9 9h6M9 13h6' },
+  { path: 'nhat-ky', label: 'Nhật ký', icon: 'M12 4a8 8 0 100 16 8 8 0 000-16zM12 8v4l3 2' },
+];
+
+function Page({ path }: { path: string[] }) {
+  const [section, id, action] = path;
+  switch (section) {
+    case undefined: return <Today />;
+    case 'tap': return <WorkoutPage />;
+    case 'nhat-ky': return <History />;
+    case 'giao-an': return id ? <ProgramDetail id={id} /> : <Programs />;
+    case 'bai-tap':
+      if (!id) return <Library />;
+      if (id === 'moi') return <ExerciseForm key="moi" />;
+      return action === 'sua' ? <ExerciseForm key={id} id={id} /> : <ExerciseDetail key={id} id={id} />;
+    default: return <NotFound />;
+  }
+}
+
+export function App() {
+  const path = useRoute();
+  const { saveFailed } = useStore();
+  const current = path[0] === 'tap' ? '' : path[0] ?? '';
+  return (
+    <GuideProvider>
+      <nav className="nav" aria-label="Chính">
+        <a className="brand" href="#/">Sổ tập gym</a>
+        <ul>
+          {NAV.map((n) => (
+            <li key={n.path}>
+              <a href={`#/${n.path}`} aria-current={current === n.path ? 'page' : undefined}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d={n.icon} /></svg>{n.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <main>
+        {saveFailed && <p className="error banner" role="alert">Trình duyệt không cho lưu dữ liệu. Buổi tập sẽ mất khi đóng trang. Hãy tắt chế độ ẩn danh hoặc giải phóng bộ nhớ.</p>}
+        <Page path={path} />
+      </main>
+      <RestTimer />
+    </GuideProvider>
+  );
+}
