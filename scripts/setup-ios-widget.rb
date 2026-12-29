@@ -54,6 +54,7 @@ ensure_in_phase(widget_target.source_build_phase, widget_swift_ref)
 
 widget_target.build_configurations.each do |config|
   s = config.build_settings
+  s['PRODUCT_NAME'] = widget_name
   s['PRODUCT_BUNDLE_IDENTIFIER'] = 'com.sotapgym.app.RestTimerWidget'
   s['INFOPLIST_FILE'] = 'RestTimerWidget/Info.plist'
   s['IPHONEOS_DEPLOYMENT_TARGET'] = '16.2'
@@ -63,6 +64,7 @@ widget_target.build_configurations.each do |config|
   s['CURRENT_PROJECT_VERSION'] = '1'
   s['MARKETING_VERSION'] = '1.0'
   s['SKIP_INSTALL'] = 'YES'
+  s['APPLICATION_EXTENSION_API_ONLY'] = 'YES'
   s['CODE_SIGN_STYLE'] = 'Automatic'
   s['LD_RUNPATH_SEARCH_PATHS'] = [
     '$(inherited)',
