@@ -36,24 +36,42 @@ function Page({ path }: { path: string[] }) {
 
 export function App() {
   const path = useRoute();
-  const { saveFailed } = useStore();
+  const { data, saveFailed } = useStore();
   const current = path[0] === 'tap' ? '' : path[0] ?? '';
+  const hasActive = Boolean(data.active);
+
   return (
     <ToastProvider>
       <GuideProvider>
+        <a className="skip-link" href="#main-content">Chuyển đến nội dung chính</a>
         <nav className="nav" aria-label="Chính">
-          <a className="brand" href="#/">Sổ tập gym</a>
+          <a className="brand" href="#/">
+            <svg viewBox="0 0 32 32" aria-hidden="true">
+              <rect y="14" width="32" height="4" rx="2" fill="#8b8e94" />
+              <rect x="6" y="4" width="6.5" height="24" rx="2.5" fill="#c8202f" />
+              <rect x="19.5" y="4" width="6.5" height="24" rx="2.5" fill="#1b56b3" />
+            </svg>
+            Sổ tập gym
+          </a>
           <ul>
             {NAV.map((n) => (
               <li key={n.path}>
                 <a href={`#/${n.path}`} aria-current={current === n.path ? 'page' : undefined}>
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d={n.icon} /></svg>{n.label}
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d={n.icon} /></svg>
+                  {n.label}
+                  {n.path === '' && hasActive && <span className="nav-dot" aria-label="Đang có buổi tập" />}
                 </a>
               </li>
             ))}
           </ul>
+          {hasActive && path[0] !== 'tap' && (
+            <a className="nav-live" href="#/tap">
+              <span className="nav-dot" aria-hidden="true" />
+              Đang tập · Quay lại
+            </a>
+          )}
         </nav>
-        <main>
+        <main id="main-content" tabIndex={-1}>
           {saveFailed && <p className="error banner" role="alert">Trình duyệt không cho lưu dữ liệu. Buổi tập sẽ mất khi đóng trang. Hãy tắt chế độ ẩn danh hoặc giải phóng bộ nhớ.</p>}
           <Page path={path} />
         </main>

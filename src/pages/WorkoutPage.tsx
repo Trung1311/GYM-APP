@@ -17,11 +17,12 @@ interface RowProps {
   set: SetLog;
   hint?: SetLog;
   name: string;
+  fieldPrefix: string;
   pr?: PrHit;
   onChange: (set: SetLog) => void;
 }
 
-function SetRow({ label, set, hint, name, pr, onChange }: RowProps) {
+function SetRow({ label, set, hint, name, fieldPrefix, pr, onChange }: RowProps) {
   const [error, setError] = useState('');
   const toggle = () => {
     if (set.done) {
@@ -41,11 +42,29 @@ function SetRow({ label, set, hint, name, pr, onChange }: RowProps) {
     <div className={`set${set.done ? ' done' : ''}`}>
       <span className="set-label">{label}</span>
       <label>
-        <input inputMode="decimal" aria-label={`${name}, ${label}, số kg`} placeholder={hint?.kg ?? ''} value={set.kg} disabled={set.done} onChange={(e) => onChange({ ...set, kg: e.target.value })} />
+        <input
+          name={`${fieldPrefix}-kg`}
+          inputMode="decimal"
+          autoComplete="off"
+          aria-label={`${name}, ${label}, số kg`}
+          placeholder={hint?.kg ?? '0'}
+          value={set.kg}
+          disabled={set.done}
+          onChange={(e) => onChange({ ...set, kg: e.target.value })}
+        />
         <span>kg</span>
       </label>
       <label>
-        <input inputMode="numeric" aria-label={`${name}, ${label}, số reps`} placeholder={hint?.reps ?? ''} value={set.reps} disabled={set.done} onChange={(e) => onChange({ ...set, reps: e.target.value })} />
+        <input
+          name={`${fieldPrefix}-reps`}
+          inputMode="numeric"
+          autoComplete="off"
+          aria-label={`${name}, ${label}, số reps`}
+          placeholder={hint?.reps ?? '…'}
+          value={set.reps}
+          disabled={set.done}
+          onChange={(e) => onChange({ ...set, reps: e.target.value })}
+        />
         <span>reps</span>
       </label>
       <button type="button" className="check" aria-pressed={set.done} aria-label={`${name}, ${label}: ${set.done ? 'bỏ đánh dấu' : 'xong'}`} onClick={toggle}>
@@ -77,7 +96,7 @@ function earlierSetsForExercise(workout: Workout, exerciseId: string, stopAt: { 
   return out;
 }
 
-function EntryCard({ entry, workout, prMap }: { entry: WorkoutEntry; workout: Workout; prMap: Map<string, PrHit> }) {
+function EntryCard({ entry, index, workout, prMap }: { entry: WorkoutEntry; index: number; workout: Workout; prMap: Map<string, PrHit> }) {
   const { data, update, find } = useStore();
   const { notify } = useToast();
   const openGuide = useGuide();
@@ -169,9 +188,13 @@ function EntryCard({ entry, workout, prMap }: { entry: WorkoutEntry; workout: Wo
         )}
         <div>
           <h2>{entry.name}</h2>
-          <p>{entry.reps} reps, nghỉ {restLabel([entry.restSeconds, entry.restSeconds])}</p>
+          <p>{entry.reps} reps · nghỉ {restLabel([entry.restSeconds, entry.restSeconds])}</p>
         </div>
+        <span className={`entry-badge${complete ? ' done' : ''}`}>
+          {complete ? 'Xong' : String(index).padStart(2, '0')}
+        </span>
       </div>
+
       {entry.options.length > 1 && !started && (
         <div className="chips" role="group" aria-label="Chọn một bài">
           {entry.options.map((id) => (
@@ -181,22 +204,36 @@ function EntryCard({ entry, workout, prMap }: { entry: WorkoutEntry; workout: Wo
           ))}
         </div>
       )}
-      {last && (
-        <p className="last">
-          Lần trước: {last.sets.map((s) => `${s.kg || 0} kg × ${s.reps}`).join(', ')}.
-          {shouldAddWeight(last, entry.reps) && <b> Đã đủ reps, thử tăng tạ.</b>}
-        </p>
+
+      {(last || best.count > 0) && (
+        <div className="entry-meta">
+          {last && (
+            <p>
+              Lần trước: <b>{last.sets.map((s) => `${s.kg || 0}×${s.reps}`).join(', ')}</b>
+              {shouldAddWeight(last, entry.reps) && <span className="up-tip"> · ↑ Đủ reps, thử tăng tạ</span>}
+            </p>
+          )}
+          {best.count > 0 && (
+            <p>
+              Kỷ lục (PR): <b>{best.maxKg > 0 ? `${formatNumber(best.maxKg)} kg × ${best.maxKgReps}` : `${best.maxReps} reps`}</b>
+              {best.best1rm > 0 && <> · 1RM ~{formatNumber(best.best1rm)} kg</>}
+            </p>
+          )}
+        </div>
       )}
-      {best.count > 0 && (
-        <p className="last">
-          Kỷ lục (PR): <b>{best.maxKg > 0 ? `${formatNumber(best.maxKg)} kg × ${best.maxKgReps}` : `${best.maxReps} reps`}</b>
-          {best.best1rm > 0 && <> · ước tính 1RM {formatNumber(best.best1rm)} kg</>}
-        </p>
-      )}
+
+      <div className="set-head" aria-hidden="true">
+        <span>Set</span>
+        <span>Mức tạ</span>
+        <span>Số reps</span>
+        <span>Xong</span>
+      </div>
+
       {entry.sets.map((s, i) => (
         <SetRow
           key={i}
-          label={`Set ${i + 1}`}
+          label={`#${i + 1}`}
+          fieldPrefix={`${entry.key}-${i}`}
           name={entry.name}
           set={s}
           hint={last?.sets[i] ?? last?.sets.at(-1)}
@@ -204,11 +241,13 @@ function EntryCard({ entry, workout, prMap }: { entry: WorkoutEntry; workout: Wo
           onChange={(set) => changeSet(i, set)}
         />
       ))}
+
       {entry.superset && (
         <div className="super-block">
-          <p>Làm ngay sau set cuối: <button type="button" className="link" onClick={() => openGuide(entry.superset!.exerciseId)}>{entry.superset.name}</button></p>
+          <p>Superset ngay sau set cuối: <button type="button" className="link" onClick={() => openGuide(entry.superset!.exerciseId)}>{entry.superset.name}</button></p>
           <SetRow
-            label="Superset"
+            label="Super"
+            fieldPrefix={`${entry.key}-super`}
             name={entry.superset.name}
             set={entry.superset.set}
             hint={lastSuper?.sets.at(-1)}
@@ -217,9 +256,12 @@ function EntryCard({ entry, workout, prMap }: { entry: WorkoutEntry; workout: Wo
           />
         </div>
       )}
+
       <div className="entry-tools">
-        <button type="button" className="btn quiet" onClick={() => change({ ...entry, sets: [...entry.sets, { kg: '', reps: '', done: false }] })}>Thêm set</button>
-        {entry.sets.length > 1 && lastSet && !lastSet.done && <button type="button" className="btn quiet" onClick={removeSet}>Bớt set</button>}
+        <button type="button" className="btn quiet sm" onClick={() => change({ ...entry, sets: [...entry.sets, { kg: '', reps: '', done: false }] })}>+ Thêm set</button>
+        {entry.sets.length > 1 && lastSet && !lastSet.done && (
+          <button type="button" className="btn quiet sm" onClick={removeSet}>Bớt set</button>
+        )}
       </div>
     </li>
   );
@@ -238,8 +280,8 @@ function AddExercise() {
     <div className="add-exercise">
       <label htmlFor="add-exercise">Thêm bài khác vào buổi này</label>
       <div>
-        <select id="add-exercise" value={id} onChange={(e) => setId(e.target.value)}>
-          <option value="">Chọn bài</option>
+        <select id="add-exercise" name="add-exercise" value={id} onChange={(e) => setId(e.target.value)}>
+          <option value="">Chọn bài…</option>
           {MUSCLES.map((m) => {
             const items = exercises.filter((e) => e.muscle === m.id);
             return items.length > 0 && (
@@ -259,7 +301,7 @@ function Elapsed({ workout }: { workout: Workout }) {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  return <>{clock((now - Date.parse(workout.startedAt)) / 1000)}</>;
+  return <b>{clock((now - Date.parse(workout.startedAt)) / 1000)}</b>;
 }
 
 export function WorkoutPage() {
@@ -301,15 +343,28 @@ export function WorkoutPage() {
 
   return (
     <>
-      <header className="page-head">
-        <h1>{workout.title}</h1>
-        <p>Đã tập <Elapsed workout={workout} />, xong {done}/{total} set{prMap.size > 0 && <> · <b>{prMap.size} PR</b></>}</p>
+      <header className="workout-hud">
+        <div className="workout-hud-top">
+          <div>
+            <h1>{workout.title}</h1>
+            <div className="workout-hud-stats">
+              <span>Thời gian <Elapsed workout={workout} /></span>
+              <span>Tiến độ <b>{done}/{total} set</b></span>
+              {prMap.size > 0 && <span className="tag pr">{prMap.size} PR</span>}
+            </div>
+          </div>
+          <button type="button" className={`btn sm ${workout.kind}`} disabled={done === 0} onClick={finish}>
+            Lưu buổi
+          </button>
+        </div>
         <div className="track" role="progressbar" aria-label="Tiến độ buổi tập" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
           <i className={workout.kind} style={{ width: `${(done / total) * 100}%` }} />
         </div>
       </header>
       <NotificationBar />
-      <ol className="entries">{workout.entries.map((e) => <EntryCard key={e.key} entry={e} workout={workout} prMap={prMap} />)}</ol>
+      <ol className="entries">
+        {workout.entries.map((e, idx) => <EntryCard key={e.key} entry={e} index={idx + 1} workout={workout} prMap={prMap} />)}
+      </ol>
       <AddExercise />
       <div className="form-actions">
         <button type="button" className={`btn ${workout.kind}`} disabled={done === 0} onClick={finish}>Kết thúc và lưu</button>

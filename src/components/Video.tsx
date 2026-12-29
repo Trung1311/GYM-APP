@@ -26,7 +26,7 @@ export function Thumb({ exercise }: { exercise: Exercise }) {
   return (
     <span className="thumb" aria-hidden="true">
       {thumb && !failed && (
-        <img src={thumb} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+        <img src={thumb} alt="" width={320} height={180} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
       )}
       <svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" /></svg>
     </span>

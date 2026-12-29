@@ -54,12 +54,12 @@ export function ExerciseForm({ id }: { id?: string }) {
       <header className="page-head"><h1>{id ? `Sửa ${find(id)?.name}` : 'Thêm bài tập'}</h1></header>
       <div className="field">
         <label htmlFor="name">Tên bài</label>
-        <input id="name" value={draft.name} aria-invalid={error?.field === 'name'} aria-describedby="name-error" onChange={(e) => { set({ name: e.target.value }); setError(null); }} />
+        <input id="name" name="name" autoComplete="off" value={draft.name} aria-invalid={error?.field === 'name'} aria-describedby="name-error" onChange={(e) => { set({ name: e.target.value }); setError(null); }} />
         {error?.field === 'name' && <p id="name-error" className="error" role="alert">{error.text}</p>}
       </div>
       <div className="field">
         <label htmlFor="name-vi">Tên tiếng Việt</label>
-        <input id="name-vi" value={draft.nameVi} onChange={(e) => set({ nameVi: e.target.value })} />
+        <input id="name-vi" name="name-vi" autoComplete="off" value={draft.nameVi} onChange={(e) => set({ nameVi: e.target.value })} />
       </div>
       <div className="field-row">
         <div className="field">
@@ -70,12 +70,12 @@ export function ExerciseForm({ id }: { id?: string }) {
         </div>
         <div className="field">
           <label htmlFor="equipment">Dụng cụ</label>
-          <input id="equipment" value={draft.equipment} onChange={(e) => set({ equipment: e.target.value })} />
+          <input id="equipment" name="equipment" autoComplete="off" value={draft.equipment} onChange={(e) => set({ equipment: e.target.value })} />
         </div>
       </div>
       <div className="field">
         <label htmlFor="video">Link video</label>
-        <input id="video" type="url" inputMode="url" placeholder="https://drive.google.com/file/d/..." value={draft.videoUrl} aria-invalid={error?.field === 'video'} aria-describedby="video-help" onChange={(e) => { set({ videoUrl: e.target.value }); setError(null); }} />
+        <input id="video" name="video" type="url" inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://drive.google.com/file/d/…" value={draft.videoUrl} aria-invalid={error?.field === 'video'} aria-describedby="video-help" onChange={(e) => { set({ videoUrl: e.target.value }); setError(null); }} />
         {error?.field === 'video'
           ? <p id="video-help" className="error" role="alert">{error.text}</p>
           : <p id="video-help" className="muted">Google Drive, YouTube hoặc file .mp4. Video Drive cần bật “Bất kỳ ai có đường liên kết”.</p>}

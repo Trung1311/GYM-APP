@@ -22,14 +22,27 @@ export function Library() {
   return (
     <>
       <header className="page-head with-action">
-        <div><h1>Bài tập</h1><p>{exercises.length} bài, xếp theo phần cơ</p></div>
+        <div><h1>Bài tập</h1><p>{exercises.length} bài · xếp theo phần cơ</p></div>
         <a className="btn solid" href="#/bai-tap/moi">Thêm bài</a>
       </header>
       <div className="filters">
-        <label className="search">
-          <span className="sr-only">Tìm bài tập</span>
-          <input id="search" type="search" placeholder="Tìm theo tên, phần cơ, dụng cụ" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
+        <div className="search-wrap">
+          <label className="sr-only" htmlFor="search">Tìm bài tập</label>
+          <input
+            id="search"
+            name="search"
+            type="search"
+            autoComplete="off"
+            placeholder="Tìm theo tên, phần cơ, dụng cụ…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {query && (
+            <button type="button" className="search-clear" aria-label="Xóa từ khóa" onClick={() => setQuery('')}>
+              ×
+            </button>
+          )}
+        </div>
         <div className="chips" role="group" aria-label="Lọc theo phần cơ">
           <button type="button" aria-pressed={muscle === 'all'} onClick={() => setMuscle('all')}>Tất cả</button>
           {MUSCLES.filter((m) => exercises.some((e) => e.muscle === m.id)).map((m) => (

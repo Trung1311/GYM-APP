@@ -60,12 +60,22 @@ export function History() {
   const remove = (id: string, title: string) => {
     if (confirm(`Xóa buổi "${title}" khỏi nhật ký?`)) update((d) => ({ ...d, history: d.history.filter((w) => w.id !== id) }));
   };
+  const totalSets = data.history.reduce((sum, w) => sum + progress(w).done, 0);
+  const totalVolume = data.history.reduce((sum, w) => sum + volume(w), 0);
+
   return (
     <>
       <header className="page-head">
         <h1>Nhật ký</h1>
-        {data.history.length > 0 && <p>{data.history.length} buổi đã tập</p>}
+        {data.history.length > 0 && <p>Tổng hợp quá trình tập luyện và các kỷ lục PR.</p>}
       </header>
+      {data.history.length > 0 && (
+        <section className="stats-strip" aria-label="Thống kê tổng quan">
+          <div className="stat-card"><span>Buổi đã tập</span><b>{data.history.length}</b></div>
+          <div className="stat-card"><span>Tổng số set</span><b>{formatNumber(totalSets)}</b></div>
+          <div className="stat-card"><span>Khối lượng (kg)</span><b>{formatNumber(totalVolume)}</b></div>
+        </section>
+      )}
       {data.history.length === 0 && (
         <div className="empty">
           <p>Chưa có buổi nào. Tập xong và bấm “Kết thúc và lưu” thì buổi đó sẽ hiện ở đây.</p>

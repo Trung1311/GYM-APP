@@ -72,7 +72,7 @@ export function ProgramDetail({ id }: { id: string }) {
     <>
       <header className="page-head with-action">
         <div>
-          <p><a href="#/giao-an">Giáo án</a></p>
+          <p className="crumb"><a href="#/giao-an">← Giáo án</a></p>
           <h1>{program.name}</h1>
           <p>{program.summary}</p>
         </div>
@@ -80,7 +80,7 @@ export function ProgramDetail({ id }: { id: string }) {
       </header>
       <Barbell program={program} />
       <TrainingDays program={program} />
-      <section>
+      <section className="surface-card">
         <h2>Số set mỗi tuần theo phần cơ</h2>
         {sets.size === 0 ? (
           <p className="muted">Chưa có buổi nào được xếp trong tuần này.</p>
@@ -100,8 +100,8 @@ export function ProgramDetail({ id }: { id: string }) {
         )}
       </section>
       {program.sessions.map((s) => (
-        <section key={s.id}>
-          <div className="section-head"><h2 className={s.kind}>Buổi {s.name}</h2><p>{s.items.length} bài, {sessionSets(s)} set</p></div>
+        <section key={s.id} className="surface-card">
+          <div className="section-head"><h2 className={s.kind}>Buổi {s.name}</h2><p>{s.items.length} bài · {sessionSets(s)} set</p></div>
           <SessionList session={s} />
         </section>
       ))}

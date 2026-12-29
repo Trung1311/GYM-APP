@@ -184,16 +184,23 @@ export function RestTimer() {
   const more = () => update((d) => d.rest
     ? { ...d, rest: { ...d.rest, endsAt: Math.max(d.rest.endsAt, Date.now()) + 30_000, total: d.rest.total + 30 } } : d);
 
+  const statusText = data.rest.label
+    ? (over
+      ? (late ? `Nghỉ quá giờ · ${data.rest.label}` : `Hết giờ · ${data.rest.label}`)
+      : `Đang nghỉ · ${data.rest.label}`)
+    : (over
+      ? (late ? 'Nghỉ quá giờ' : 'Hết giờ nghỉ')
+      : 'Đang nghỉ giữa hiệp');
+
   return (
     <div className={`rest${over ? ' over' : ''}${late ? ' late' : ''}`} role="region" aria-label="Đồng hồ nghỉ">
       <span className="rest-fill" style={{ transform: `scaleX(${over ? 1 : Math.min(1, left / data.rest.total)})` }} />
-      <p>
-        {!over && <><span>Nghỉ</span> <b>{clock(left)}</b></>}
-        {over && !late && <><span>Hết giờ</span> <b>0:00</b></>}
-        {late && <><span>Nghỉ lố</span> <b>+{clock(overtime)}</b></>}
-      </p>
-      <button type="button" onClick={more}>+30 giây</button>
-      <button type="button" onClick={stop}>{over ? 'Tập tiếp' : 'Bỏ qua'}</button>
+      <div className="rest-info">
+        <small>{statusText}</small>
+        <b>{!over ? clock(left) : late ? `+${clock(overtime)}` : '0:00'}</b>
+      </div>
+      <button type="button" onClick={more}>+30s</button>
+      <button type="button" className="rest-primary" onClick={stop}>{over ? 'Tập tiếp' : 'Bỏ qua'}</button>
     </div>
   );
 }

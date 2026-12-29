@@ -15,7 +15,7 @@ import { useToast } from './Toast';
 
 const RELEASE_URL = 'https://github.com/Trung1311/GYM-APP/releases/tag/mobile-latest';
 
-export function NotificationBar() {
+export function NotificationBar({ compactWhenGranted = true }: { compactWhenGranted?: boolean }) {
   const native = isNativeApp();
   const [state, setState] = useState<NotificationState>(getNotificationState);
   const [testingLeft, setTestingLeft] = useState<number | null>(null);
@@ -157,17 +157,18 @@ export function NotificationBar() {
   }
   if (state === 'granted') {
     return (
-      <div className="notify-bar">
-        <span>
+      <div className={`notify-bar${compactWhenGranted ? ' compact' : ''}`}>
+        <span className="notify-status">
+          <span className="status-dot" aria-hidden="true" />
           {native
-            ? 'Đồng hồ màn hình khóa đã bật (đếm từng giây + chuông hết giờ)'
-            : 'Đã bật thông báo (1 thẻ đếm ngược + chuông hết giờ)'}
+            ? 'Đồng hồ màn hình khóa đang bật'
+            : 'Đã bật thông báo đếm ngược'}
         </span>
         <div className="actions">
-          <button type="button" className="btn quiet" disabled={testingLeft !== null} onClick={native ? testNative : testWeb}>
+          <button type="button" className="btn quiet sm" disabled={testingLeft !== null} onClick={native ? testNative : testWeb}>
             {native
-              ? (testingLeft !== null ? `Khóa máy xem thử ${testingLeft}s...` : 'Thử khóa máy 10s')
-              : (testingLeft !== null ? `Đang đếm ngược ${testingLeft}s...` : 'Thử đếm ngược 5s')}
+              ? (testingLeft !== null ? `Khóa máy xem thử ${testingLeft}s…` : 'Thử khóa máy 10s')
+              : (testingLeft !== null ? `Đang đếm ngược ${testingLeft}s…` : 'Thử đếm ngược 5s')}
           </button>
           {appLink}
         </div>

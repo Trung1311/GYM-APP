@@ -15,6 +15,7 @@ export function SessionList({ session }: { session: Session }) {
         const superset = item.superset ? find(item.superset) : undefined;
         return (
           <li key={i}>
+            <span className="seq" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
             {first && (
               <button type="button" className="thumb-btn" aria-label={`Xem video ${first.name}`} onClick={() => openGuide(first.id)}>
                 <Thumb key={first.videoUrl} exercise={first} />
@@ -31,7 +32,7 @@ export function SessionList({ session }: { session: Session }) {
               </p>
               {superset && (
                 <p className="superset">
-                  Set cuối làm tiếp ngay 1 set <button type="button" className="link" onClick={() => openGuide(superset.id)}>{superset.name}</button>
+                  Superset ngay sau set cuối: <button type="button" className="link" onClick={() => openGuide(superset.id)}>{superset.name}</button>
                 </p>
               )}
             </div>

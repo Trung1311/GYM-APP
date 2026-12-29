@@ -38,7 +38,7 @@ export function ExerciseDetail({ id }: { id: string }) {
     <article className="detail">
       <header className="page-head with-action">
         <div>
-          <p><a href="#/bai-tap">Bài tập</a></p>
+          <p className="crumb"><a href="#/bai-tap">← Bài tập</a></p>
           <h1>{exercise.name}</h1>
           <p>{exercise.nameVi}</p>
         </div>
@@ -51,15 +51,17 @@ export function ExerciseDetail({ id }: { id: string }) {
 
       <div className="detail-main">
         <VideoPlayer exercise={exercise} />
-        <section><h2>Các bước thực hiện</h2><Cues exercise={exercise} /></section>
+        <section className="surface-card"><h2>Các bước thực hiện</h2><Cues exercise={exercise} /></section>
       </div>
 
       <div className="detail-side">
-        <dl className="facts">
-          <div><dt>Phần cơ</dt><dd>{exercise.target ?? muscleLabel(exercise.muscle)}</dd></div>
-          <div><dt>Dụng cụ</dt><dd>{exercise.equipment || 'Chưa ghi'}</dd></div>
-          {exercise.nameWhy && <div><dt>Vì sao gọi như vậy</dt><dd>{exercise.nameWhy}</dd></div>}
-        </dl>
+        <section className="surface-card">
+          <dl className="facts">
+            <div><dt>Phần cơ</dt><dd>{exercise.target ?? muscleLabel(exercise.muscle)}</dd></div>
+            <div><dt>Dụng cụ</dt><dd>{exercise.equipment || 'Chưa ghi'}</dd></div>
+            {exercise.nameWhy && <div><dt>Vì sao gọi như vậy</dt><dd>{exercise.nameWhy}</dd></div>}
+          </dl>
+        </section>
         {best.count > 0 && (
           <section className="pr-box">
             <h2>Kỷ lục cá nhân (PR)</h2>
@@ -75,15 +77,15 @@ export function ExerciseDetail({ id }: { id: string }) {
             </dl>
           </section>
         )}
-        <section>
+        <section className="surface-card">
           <h2><label htmlFor="note">Ghi chú của bạn</label></h2>
           <textarea
-            id="note" rows={3} placeholder="Ví dụ: ghế nấc 4, tay cầm số 2" value={data.notes[id] ?? ''}
+            id="note" name="note" autoComplete="off" rows={3} placeholder="Ví dụ: ghế nấc 4, tay cầm số 2…" value={data.notes[id] ?? ''}
             onChange={(e) => update((d) => ({ ...d, notes: { ...d.notes, [id]: e.target.value } }))}
           />
         </section>
         {past.length > 0 && (
-          <section>
+          <section className="surface-card">
             <h2>Đã tập gần đây</h2>
             <ul className="past">
               {past.map((p) => (
@@ -93,7 +95,7 @@ export function ExerciseDetail({ id }: { id: string }) {
           </section>
         )}
         {usedIn.length > 0 && (
-          <section>
+          <section className="surface-card">
             <h2>Có trong giáo án</h2>
             <ul className="used">
               {usedIn.map(({ program, session }) => (
