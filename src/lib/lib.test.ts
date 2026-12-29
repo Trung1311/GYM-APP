@@ -90,11 +90,11 @@ describe('buổi tập', () => {
   });
 });
 
-test('mở web lần đầu dùng giáo án Ưu tiên thân trên, tập thứ 2, 4, 5 và Chủ nhật', () => {
+test('mở web lần đầu dùng giáo án Ưu tiên thân trên, tập thứ 2, 4, 5, 7', () => {
   const { programId, days } = emptyData();
   const chosen = PROGRAMS.find((p) => p.id === programId)!;
   expect(chosen.id).toBe(DEFAULT_PROGRAM);
-  expect(withDays(chosen, days).week).toEqual(['upper', null, 'lower-1', 'upper', null, null, 'lower-2']);
+  expect(withDays(chosen, days).week).toEqual(['upper', null, 'lower-1', 'upper', null, 'lower-2', null]);
 });
 
 describe('ngày tập', () => {
