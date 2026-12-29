@@ -18,7 +18,7 @@ public class RestTimerPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private let alarmId = "gym-rest-done"
 
-    @objc public func checkPermissions(_ call: CAPPluginCall) {
+    @objc override public func checkPermissions(_ call: CAPPluginCall) {
         UNUserNotificationCenter.current().getNotificationSettings { settings in
             let granted = settings.authorizationStatus == .authorized
                 || settings.authorizationStatus == .provisional
@@ -27,7 +27,7 @@ public class RestTimerPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    @objc public func requestPermissions(_ call: CAPPluginCall) {
+    @objc override public func requestPermissions(_ call: CAPPluginCall) {
         let options: UNAuthorizationOptions = [.alert, .sound, .badge]
         UNUserNotificationCenter.current().requestAuthorization(options: options) { granted, _ in
             call.resolve(["granted": granted])
