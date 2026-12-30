@@ -11,16 +11,40 @@ import {
   type NotificationState,
 } from '../lib/notify';
 import { alarmRing, unlockSound } from '../lib/sound';
+import { useStore } from '../lib/store';
 import { useToast } from './Toast';
 
 const RELEASE_URL = 'https://github.com/Trung1311/GYM-APP/releases/tag/mobile-latest';
 
 export function NotificationBar({ compactWhenGranted = true }: { compactWhenGranted?: boolean }) {
   const native = isNativeApp();
+  const { data } = useStore();
   const [state, setState] = useState<NotificationState>(getNotificationState);
   const [testingLeft, setTestingLeft] = useState<number | null>(null);
+  const [, setRefreshTick] = useState(0);
   const testTimerRef = useRef<number | null>(null);
+  const latestRestRef = useRef(data.active ? data.rest : null);
   const { notify } = useToast();
+
+  latestRestRef.current = data.active ? data.rest : null;
+  const activeRest = data.active && data.rest && data.rest.endsAt > Date.now() ? data.rest : null;
+
+  useEffect(() => {
+    if (!activeRest) return;
+    const delay = Math.max(0, activeRest.endsAt - Date.now()) + 50;
+    const id = window.setTimeout(() => setRefreshTick((t) => t + 1), delay);
+    return () => window.clearTimeout(id);
+  }, [activeRest?.endsAt]);
+
+  useEffect(() => {
+    if (activeRest && testingLeft !== null) {
+      if (testTimerRef.current !== null) {
+        window.clearInterval(testTimerRef.current);
+        testTimerRef.current = null;
+      }
+      setTestingLeft(null);
+    }
+  }, [activeRest, testingLeft]);
 
   useEffect(() => {
     if (!native) return;
@@ -55,12 +79,95 @@ export function NotificationBar({ compactWhenGranted = true }: { compactWhenGran
     }
   };
 
+  const resyncActiveRest = () => {
+    const rest = latestRestRef.current;
+    if (!rest || rest.endsAt <= Date.now()) return;
+    if (native) {
+      void NativeRestTimer.start({
+        endsAt: rest.endsAt,
+        totalSeconds: rest.total,
+        label: rest.label,
+      })
+        .then((res) => {
+          if (res?.started === false) {
+            notify({
+              kind: 'warn',
+              title: 'Thông báo hệ thống đang tắt',
+              detail: 'Hãy bật quyền thông báo cho Sổ tập gym trong Cài đặt điện thoại.',
+            });
+            return;
+          }
+          notify({
+            kind: 'info',
+            title: 'Đã đồng bộ lại đồng hồ',
+            detail: 'Kéo thanh thông báo xuống để xem đếm ngược & chuông hết giờ.',
+          });
+        })
+        .catch(() => {
+          notify({
+            kind: 'warn',
+            title: 'Không đồng bộ được thông báo',
+            detail: 'Vẫn sẽ báo chuông trong app khi hết giờ nghỉ.',
+          });
+        });
+      return;
+    }
+    const secLeft = Math.max(1, Math.ceil((rest.endsAt - Date.now()) / 1000));
+    void updateRestCountdownNotification({
+      leftSeconds: secLeft,
+      totalSeconds: rest.total,
+      endsAt: rest.endsAt,
+      label: rest.label,
+    }).then(() => {
+      notify({
+        kind: 'info',
+        title: 'Đã đồng bộ lại thông báo',
+        detail: 'Kéo thanh thông báo xuống để xem thời gian nghỉ còn lại.',
+      });
+    });
+  };
+
   const testNative = () => {
     if (testingLeft !== null) return;
+    const currentRest = latestRestRef.current;
+    if (currentRest && currentRest.endsAt > Date.now()) {
+      resyncActiveRest();
+      return;
+    }
     const totalSeconds = 10;
     const endsAt = Date.now() + totalSeconds * 1000;
     setTestingLeft(totalSeconds);
-    void NativeRestTimer.start({ endsAt, totalSeconds, label: 'Thử màn hình khóa' }).catch(() => {});
+    void NativeRestTimer.start({ endsAt, totalSeconds, label: 'Thử màn hình khóa' })
+      .then((res) => {
+        if (res?.started === false) {
+          if (testTimerRef.current !== null) {
+            window.clearInterval(testTimerRef.current);
+            testTimerRef.current = null;
+          }
+          setTestingLeft(null);
+          notify({
+            kind: 'warn',
+            title: 'Thông báo hệ thống đang tắt',
+            detail: 'Hãy bật quyền thông báo cho Sổ tập gym trong Cài đặt điện thoại.',
+          });
+        }
+      })
+      .catch(() => {
+        if (testTimerRef.current !== null) {
+          window.clearInterval(testTimerRef.current);
+          testTimerRef.current = null;
+        }
+        setTestingLeft(null);
+        const restNow = latestRestRef.current;
+        if (restNow && restNow.endsAt > Date.now()) {
+          void NativeRestTimer.start({ endsAt: restNow.endsAt, totalSeconds: restNow.total, label: restNow.label }).catch(() => {});
+        }
+        notify({
+          kind: 'warn',
+          title: 'Không bật được thử đồng hồ khóa máy',
+          detail: 'Hãy kiểm tra quyền thông báo trong Cài đặt ứng dụng.',
+        });
+      });
     notify({
       kind: 'info',
       title: 'Đang thử đồng hồ khóa máy 10 giây',
@@ -74,6 +181,10 @@ export function NotificationBar({ compactWhenGranted = true }: { compactWhenGran
           testTimerRef.current = null;
         }
         setTestingLeft(null);
+        const restNow = latestRestRef.current;
+        if (restNow && restNow.endsAt > Date.now()) {
+          void NativeRestTimer.start({ endsAt: restNow.endsAt, totalSeconds: restNow.total, label: restNow.label }).catch(() => {});
+        }
         return;
       }
       setTestingLeft(Math.max(1, Math.ceil(diffMs / 1000)));
@@ -82,6 +193,11 @@ export function NotificationBar({ compactWhenGranted = true }: { compactWhenGran
 
   const testWeb = () => {
     if (testingLeft !== null) return;
+    const currentRest = latestRestRef.current;
+    if (currentRest && currentRest.endsAt > Date.now()) {
+      resyncActiveRest();
+      return;
+    }
     unlockSound();
     const totalSeconds = 5;
     const endsAt = Date.now() + totalSeconds * 1000;
@@ -161,15 +277,21 @@ export function NotificationBar({ compactWhenGranted = true }: { compactWhenGran
         <span className="notify-status">
           <span className="status-dot" aria-hidden="true" />
           {native
-            ? 'Đồng hồ màn hình khóa đang bật'
-            : 'Đã bật thông báo đếm ngược'}
+            ? (activeRest ? 'Đồng hồ màn hình khóa đang đếm' : 'Đồng hồ màn hình khóa đang bật')
+            : (activeRest ? 'Đang đếm ngược trên thông báo' : 'Đã bật thông báo đếm ngược')}
         </span>
         <div className="actions">
-          <button type="button" className="btn quiet sm" disabled={testingLeft !== null} onClick={native ? testNative : testWeb}>
-            {native
-              ? (testingLeft !== null ? `Khóa máy xem thử ${testingLeft}s…` : 'Thử khóa máy 10s')
-              : (testingLeft !== null ? `Đang đếm ngược ${testingLeft}s…` : 'Thử đếm ngược 5s')}
-          </button>
+          {activeRest ? (
+            <button type="button" className="btn quiet sm" onClick={resyncActiveRest}>
+              Đồng bộ lại
+            </button>
+          ) : (
+            <button type="button" className="btn quiet sm" disabled={testingLeft !== null} onClick={native ? testNative : testWeb}>
+              {native
+                ? (testingLeft !== null ? `Khóa máy xem thử ${testingLeft}s…` : 'Thử khóa máy 10s')
+                : (testingLeft !== null ? `Đang đếm ngược ${testingLeft}s…` : 'Thử đếm ngược 5s')}
+            </button>
+          )}
           {appLink}
         </div>
       </div>

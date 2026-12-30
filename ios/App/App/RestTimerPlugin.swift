@@ -79,7 +79,7 @@ public class RestTimerPlugin: CAPPlugin, CAPBridgedPlugin {
             #endif
         }
 
-        call.resolve()
+        call.resolve(["started": true])
     }
 
     @objc public func stop(_ call: CAPPluginCall) {

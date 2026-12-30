@@ -27,6 +27,7 @@ export function RestTimer() {
   const lastCountdownSecRef = useRef<number | null>(null);
   const iosSentEndsAtRef = useRef<number | null>(null);
   const hadRestRef = useRef(false);
+  const nativeHandledRef = useRef(false);
 
   // Khi người dùng bấm "Bỏ qua" ngay trên thông báo màn hình khóa Android.
   useEffect(() => {
@@ -68,7 +69,14 @@ export function RestTimer() {
     if (endsAt <= current) {
       notifiedEndsAtRef.current = endsAt;
     } else if (native) {
-      void NativeRestTimer.start({ endsAt, totalSeconds: total, label }).catch(() => {});
+      nativeHandledRef.current = false;
+      void NativeRestTimer.start({ endsAt, totalSeconds: total, label })
+        .then((res) => {
+          nativeHandledRef.current = res?.started !== false;
+        })
+        .catch(() => {
+          nativeHandledRef.current = false;
+        });
     }
 
     const syncCountdown = (ts: number) => {
@@ -98,6 +106,8 @@ export function RestTimer() {
           renotify: true,
           requireInteraction: true,
         });
+      } else if (!nativeHandledRef.current) {
+        alarmRing();
       }
       notify({
         kind: 'rest',
