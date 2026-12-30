@@ -3,7 +3,10 @@ package com.sotapgym.app;
 import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
+import android.os.PowerManager;
+import android.provider.Settings;
 
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
@@ -72,10 +75,18 @@ public class RestTimerPlugin extends Plugin {
         return null;
     }
 
+    private boolean isBatteryUnrestricted() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true;
+        PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+        if (pm == null) return true;
+        return pm.isIgnoringBatteryOptimizations(getContext().getPackageName());
+    }
+
     @PluginMethod
     public void checkPermissions(PluginCall call) {
         JSObject ret = new JSObject();
         ret.put("granted", areNotificationsGranted());
+        ret.put("batteryUnrestricted", isBatteryUnrestricted());
         call.resolve(ret);
     }
 
@@ -84,6 +95,7 @@ public class RestTimerPlugin extends Plugin {
         if (areNotificationsGranted()) {
             JSObject ret = new JSObject();
             ret.put("granted", true);
+            ret.put("batteryUnrestricted", isBatteryUnrestricted());
             call.resolve(ret);
             return;
         }
@@ -91,16 +103,41 @@ public class RestTimerPlugin extends Plugin {
             || getPermissionState("notifications") == PermissionState.GRANTED) {
             JSObject ret = new JSObject();
             ret.put("granted", false);
+            ret.put("batteryUnrestricted", isBatteryUnrestricted());
             call.resolve(ret);
             return;
         }
         requestPermissionForAlias("notifications", call, "notificationsCallback");
     }
 
+    @PluginMethod
+    public void requestBatteryExemption(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !isBatteryUnrestricted()) {
+            Context context = getContext();
+            try {
+                Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                intent.setData(Uri.parse("package:" + context.getPackageName()));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(intent);
+            } catch (Exception ignored) {
+                try {
+                    Intent fallback = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                    fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    context.startActivity(fallback);
+                } catch (Exception ignored2) {
+                }
+            }
+        }
+        JSObject ret = new JSObject();
+        ret.put("batteryUnrestricted", isBatteryUnrestricted());
+        call.resolve(ret);
+    }
+
     @PermissionCallback
     private void notificationsCallback(PluginCall call) {
         JSObject ret = new JSObject();
         ret.put("granted", areNotificationsGranted());
+        ret.put("batteryUnrestricted", isBatteryUnrestricted());
         call.resolve(ret);
     }
 

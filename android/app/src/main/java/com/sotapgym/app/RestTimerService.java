@@ -10,12 +10,23 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioFormat;
+import android.media.AudioManager;
+import android.media.AudioTrack;
+import android.media.MediaPlayer;
+import android.media.Ringtone;
+import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.VibrationAttributes;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
@@ -40,20 +51,31 @@ public class RestTimerService extends Service {
 
     private static final String LEGACY_CHANNEL_COUNTDOWN = "gym_rest_countdown";
     private static final String CHANNEL_COUNTDOWN = "gym_rest_countdown_v2";
-    private static final String CHANNEL_ALARM = "gym_rest_alarm_v1";
+    private static final String LEGACY_CHANNEL_ALARM = "gym_rest_alarm_v1";
+    private static final String CHANNEL_ALARM = "gym_rest_alarm_v2";
     private static final int NOTIF_ID_COUNTDOWN = 1001;
     private static final int NOTIF_ID_ALARM = 1002;
     private static final int REQ_OPEN_APP = 100;
     private static final int REQ_SKIP = 101;
     private static final int REQ_ALARM = 2001;
+    private static final long[] ALARM_VIBRATION_PATTERN = new long[]{0, 300, 120, 300, 120, 400};
 
     private static final Object ALARM_LOCK = new Object();
     private static volatile long lastFiredEndsAt = -1L;
+
+    private static final Handler ALARM_HANDLER = new Handler(Looper.getMainLooper());
+    private static MediaPlayer activeAlarmPlayer;
+    private static Ringtone activeRingtone;
+    private static AudioManager activeAudioManager;
+    private static AudioFocusRequest activeFocusRequest;
+    private static PowerManager.WakeLock alarmWakeLock;
+    private static Runnable alarmReleaseRunnable;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable alarmRunnable;
     private Runnable tickRunnable;
     private PowerManager.WakeLock wakeLock;
+    private AudioTrack silentKeepAlive;
     private long activeEndsAt = -1L;
     private int activeTotalSeconds = 0;
     private String activeLabel = "";
@@ -84,6 +106,8 @@ public class RestTimerService extends Service {
             handleAlarm(endsAt);
         } else if (ACTION_SKIP.equals(action)) {
             cancelTimers();
+            stopSilentKeepAlive();
+            stopAlarmPlayback();
             releaseWakeLock();
             stopForegroundCompat();
             cancelNotification(this, NOTIF_ID_COUNTDOWN);
@@ -92,6 +116,8 @@ public class RestTimerService extends Service {
             stopSelf();
         } else if (ACTION_STOP.equals(action)) {
             cancelTimers();
+            stopSilentKeepAlive();
+            stopAlarmPlayback();
             releaseWakeLock();
             stopForegroundCompat();
             cancelNotification(this, NOTIF_ID_COUNTDOWN);
@@ -111,6 +137,7 @@ public class RestTimerService extends Service {
         }
 
         cancelTimers();
+        stopAlarmPlayback();
         cancelNotification(this, NOTIF_ID_ALARM);
         ensureChannels(this);
 
@@ -120,10 +147,20 @@ public class RestTimerService extends Service {
             : (int) Math.max(1L, (remainingMs + 999L) / 1000L);
         activeLabel = label;
 
+        startSilentKeepAlive();
+
         Notification countdownNotif = buildCountdownNotification(this, activeEndsAt, activeTotalSeconds, activeLabel);
         try {
             if (Build.VERSION.SDK_INT >= 34) {
-                startForeground(NOTIF_ID_COUNTDOWN, countdownNotif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+                try {
+                    startForeground(
+                        NOTIF_ID_COUNTDOWN,
+                        countdownNotif,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK | ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                    );
+                } catch (Exception ignored) {
+                    startForeground(NOTIF_ID_COUNTDOWN, countdownNotif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+                }
             } else {
                 startForeground(NOTIF_ID_COUNTDOWN, countdownNotif);
             }
@@ -162,15 +199,18 @@ public class RestTimerService extends Service {
 
     private void handleAlarm(long endsAt) {
         if (!markAlarmFired(endsAt)) {
+            stopSilentKeepAlive();
             stopSelf();
             return;
         }
         String label = activeLabel;
         cancelTimers();
+        stopSilentKeepAlive();
         releaseWakeLock();
         stopForegroundCompat();
         cancelNotification(this, NOTIF_ID_COUNTDOWN);
         postNotificationSafe(this, NOTIF_ID_ALARM, buildAlarmNotification(this, label));
+        playAlarmSoundAndVibrate(this);
         activeEndsAt = -1L;
         stopSelf();
     }
@@ -203,6 +243,7 @@ public class RestTimerService extends Service {
 
     public static void stopAll(Context context) {
         cancelAlarm(context);
+        stopAlarmPlayback();
         cancelNotification(context, NOTIF_ID_COUNTDOWN);
         cancelNotification(context, NOTIF_ID_ALARM);
         try {
@@ -232,6 +273,7 @@ public class RestTimerService extends Service {
 
         Intent skipIntent = new Intent(context, RestAlarmReceiver.class);
         skipIntent.setAction(ACTION_SKIP);
+        skipIntent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
         PendingIntent skipPending = PendingIntent.getBroadcast(
             context,
             REQ_SKIP,
@@ -270,7 +312,6 @@ public class RestTimerService extends Service {
         String body = (label != null && !label.isEmpty())
             ? "Vào set tiếp theo · " + label
             : "Vào set tiếp theo ngay thôi!";
-        Uri soundUri = Uri.parse("android.resource://" + context.getPackageName() + "/" + R.raw.rest_alarm);
 
         return new NotificationCompat.Builder(context, CHANNEL_ALARM)
             .setSmallIcon(R.drawable.ic_stat_barbell)
@@ -280,8 +321,9 @@ public class RestTimerService extends Service {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
-            .setSound(soundUri)
-            .setVibrate(new long[]{0, 300, 120, 300, 120, 400})
+            .setDefaults(0)
+            .setSound(null)
+            .setVibrate(null)
             .setContentIntent(openAppIntent(context))
             .build();
     }
@@ -332,6 +374,7 @@ public class RestTimerService extends Service {
     private static PendingIntent alarmPendingIntent(Context context, long endsAt, String label) {
         Intent intent = new Intent(context, RestAlarmReceiver.class);
         intent.setAction(ACTION_ALARM);
+        intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
         intent.putExtra(EXTRA_ENDS_AT, endsAt);
         intent.putExtra(EXTRA_LABEL, label);
         return PendingIntent.getBroadcast(
@@ -402,24 +445,233 @@ public class RestTimerService extends Service {
         if (nm != null) nm.cancel(id);
     }
 
+    private void startSilentKeepAlive() {
+        stopSilentKeepAlive();
+        try {
+            int sampleRate = 8000;
+            byte[] silence = new byte[sampleRate * 2];
+            AudioAttributes attrs = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build();
+            AudioFormat format = new AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(sampleRate)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .build();
+            AudioTrack track = new AudioTrack.Builder()
+                .setAudioAttributes(attrs)
+                .setAudioFormat(format)
+                .setBufferSizeInBytes(silence.length)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build();
+            track.write(silence, 0, silence.length);
+            track.setLoopPoints(0, sampleRate, -1);
+            track.setVolume(0f);
+            track.play();
+            silentKeepAlive = track;
+        } catch (Exception ignored) {
+            stopSilentKeepAlive();
+        }
+    }
+
+    private void stopSilentKeepAlive() {
+        AudioTrack track = silentKeepAlive;
+        silentKeepAlive = null;
+        if (track == null) return;
+        try {
+            if (track.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) {
+                track.pause();
+                track.flush();
+            }
+        } catch (RuntimeException ignored) {
+        }
+        try {
+            track.release();
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    public static void playAlarmSoundAndVibrate(Context context) {
+        Context appCtx = context.getApplicationContext();
+        stopAlarmPlayback();
+
+        synchronized (ALARM_LOCK) {
+            PowerManager pm = (PowerManager) appCtx.getSystemService(Context.POWER_SERVICE);
+            if (pm != null) {
+                alarmWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sotapgym:alarm_ring");
+                alarmWakeLock.setReferenceCounted(false);
+                alarmWakeLock.acquire(6000L);
+            }
+        }
+
+        AudioAttributes alarmAttrs = new AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build();
+
+        try {
+            AudioManager am = (AudioManager) appCtx.getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) {
+                activeAudioManager = am;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    AudioFocusRequest req = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                        .setAudioAttributes(alarmAttrs)
+                        .setOnAudioFocusChangeListener(focusChange -> {})
+                        .build();
+                    activeFocusRequest = req;
+                    am.requestAudioFocus(req);
+                } else {
+                    am.requestAudioFocus(null, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        try {
+            Vibrator vibrator = null;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                VibratorManager vm = (VibratorManager) appCtx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                if (vm != null) vibrator = vm.getDefaultVibrator();
+            } else {
+                vibrator = (Vibrator) appCtx.getSystemService(Context.VIBRATOR_SERVICE);
+            }
+            if (vibrator != null && vibrator.hasVibrator()) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    VibrationEffect effect = VibrationEffect.createWaveform(ALARM_VIBRATION_PATTERN, -1);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        VibrationAttributes vAttrs = new VibrationAttributes.Builder()
+                            .setUsage(VibrationAttributes.USAGE_ALARM)
+                            .build();
+                        vibrator.vibrate(effect, vAttrs);
+                    } else {
+                        vibrator.vibrate(effect, alarmAttrs);
+                    }
+                } else {
+                    vibrator.vibrate(ALARM_VIBRATION_PATTERN, -1, alarmAttrs);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        boolean started = false;
+        try {
+            Uri soundUri = Uri.parse("android.resource://" + appCtx.getPackageName() + "/" + R.raw.rest_alarm);
+            MediaPlayer player = new MediaPlayer();
+            player.setAudioAttributes(alarmAttrs);
+            player.setDataSource(appCtx, soundUri);
+            player.setLooping(false);
+            player.setOnCompletionListener(mp -> stopAlarmPlayback());
+            player.setOnErrorListener((mp, what, extra) -> {
+                stopAlarmPlayback();
+                return true;
+            });
+            player.prepare();
+            player.start();
+            synchronized (ALARM_LOCK) {
+                activeAlarmPlayer = player;
+            }
+            started = true;
+        } catch (Exception ignored) {
+        }
+
+        if (!started) {
+            try {
+                Uri fallback = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+                if (fallback == null) {
+                    fallback = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+                }
+                if (fallback != null) {
+                    Ringtone ringtone = RingtoneManager.getRingtone(appCtx, fallback);
+                    if (ringtone != null) {
+                        ringtone.setAudioAttributes(alarmAttrs);
+                        ringtone.play();
+                        synchronized (ALARM_LOCK) {
+                            activeRingtone = ringtone;
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        alarmReleaseRunnable = RestTimerService::stopAlarmPlayback;
+        ALARM_HANDLER.postDelayed(alarmReleaseRunnable, 6000L);
+    }
+
+    public static void stopAlarmPlayback() {
+        MediaPlayer player;
+        Ringtone ringtone;
+        AudioManager am;
+        AudioFocusRequest focusReq;
+        PowerManager.WakeLock wl;
+        Runnable releaseCb;
+
+        synchronized (ALARM_LOCK) {
+            player = activeAlarmPlayer;
+            activeAlarmPlayer = null;
+            ringtone = activeRingtone;
+            activeRingtone = null;
+            am = activeAudioManager;
+            activeAudioManager = null;
+            focusReq = activeFocusRequest;
+            activeFocusRequest = null;
+            wl = alarmWakeLock;
+            alarmWakeLock = null;
+            releaseCb = alarmReleaseRunnable;
+            alarmReleaseRunnable = null;
+        }
+
+        if (releaseCb != null) {
+            ALARM_HANDLER.removeCallbacks(releaseCb);
+        }
+        if (player != null) {
+            try {
+                if (player.isPlaying()) player.stop();
+            } catch (IllegalStateException ignored) {
+            }
+            try {
+                player.release();
+            } catch (RuntimeException ignored) {
+            }
+        }
+        if (ringtone != null) {
+            try {
+                if (ringtone.isPlaying()) ringtone.stop();
+            } catch (RuntimeException ignored) {
+            }
+        }
+        if (am != null) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && focusReq != null) {
+                    am.abandonAudioFocusRequest(focusReq);
+                } else {
+                    am.abandonAudioFocus(null);
+                }
+            } catch (RuntimeException ignored) {
+            }
+        }
+        if (wl != null && wl.isHeld()) {
+            try {
+                wl.release();
+            } catch (RuntimeException ignored) {
+            }
+        }
+    }
+
     public static void ensureAlarmChannel(Context context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
-        Uri soundUri = Uri.parse("android.resource://" + context.getPackageName() + "/" + R.raw.rest_alarm);
-        AudioAttributes attrs = new AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build();
+        nm.deleteNotificationChannel(LEGACY_CHANNEL_ALARM);
         NotificationChannel alarm = new NotificationChannel(
             CHANNEL_ALARM,
             "Chuông hết giờ nghỉ",
             NotificationManager.IMPORTANCE_HIGH
         );
-        alarm.setDescription("Đổ chuông và rung khi hết thời gian nghỉ giữa hiệp");
-        alarm.setSound(soundUri, attrs);
-        alarm.enableVibration(true);
-        alarm.setVibrationPattern(new long[]{0, 300, 120, 300, 120, 400});
+        alarm.setDescription("Hiện cảnh báo khi hết thời gian nghỉ giữa hiệp (chuông & rung phát trực tiếp)");
+        alarm.setSound(null, null);
+        alarm.enableVibration(false);
         alarm.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(alarm);
     }
@@ -452,6 +704,7 @@ public class RestTimerService extends Service {
         ensureAlarmChannel(context);
         cancelNotification(context, NOTIF_ID_COUNTDOWN);
         postNotificationSafe(context, NOTIF_ID_ALARM, buildAlarmNotification(context, label));
+        playAlarmSoundAndVibrate(context);
     }
 
     private static String formatDuration(int totalSeconds) {
@@ -466,6 +719,7 @@ public class RestTimerService extends Service {
     @Override
     public void onDestroy() {
         cancelTimers();
+        stopSilentKeepAlive();
         stopForegroundCompat();
         releaseWakeLock();
         super.onDestroy();

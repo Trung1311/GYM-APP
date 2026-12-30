@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { isNativeApp, NativeRestTimer } from '../lib/nativeTimer';
 import {
-  checkNativeNotificationState,
   clearRestNotifications,
   getNotificationState,
   isIosDevice,
@@ -20,6 +19,7 @@ export function NotificationBar({ compactWhenGranted = true }: { compactWhenGran
   const native = isNativeApp();
   const { data } = useStore();
   const [state, setState] = useState<NotificationState>(getNotificationState);
+  const [batteryUnrestricted, setBatteryUnrestricted] = useState(true);
   const [testingLeft, setTestingLeft] = useState<number | null>(null);
   const [, setRefreshTick] = useState(0);
   const testTimerRef = useRef<number | null>(null);
@@ -49,10 +49,30 @@ export function NotificationBar({ compactWhenGranted = true }: { compactWhenGran
   useEffect(() => {
     if (!native) return;
     let active = true;
-    void checkNativeNotificationState().then((next) => {
-      if (active) setState(next);
-    });
-    return () => { active = false; };
+    const syncNativeStatus = () => {
+      void NativeRestTimer.checkPermissions()
+        .then((res) => {
+          if (!active) return;
+          setState(res.granted ? 'granted' : 'default');
+          if (typeof res.batteryUnrestricted === 'boolean') {
+            setBatteryUnrestricted(res.batteryUnrestricted);
+          }
+        })
+        .catch(() => {
+          if (active) setState('default');
+        });
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') syncNativeStatus();
+    };
+    syncNativeStatus();
+    window.addEventListener('focus', syncNativeStatus);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', syncNativeStatus);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [native]);
 
   useEffect(() => {
@@ -271,16 +291,38 @@ export function NotificationBar({ compactWhenGranted = true }: { compactWhenGran
       </div>
     );
   }
+  const requestBackgroundRun = () => {
+    void NativeRestTimer.requestBatteryExemption()
+      .then((res) => {
+        setBatteryUnrestricted(res.batteryUnrestricted);
+      })
+      .catch(() => {
+        notify({
+          kind: 'warn',
+          title: 'Không mở được cài đặt pin',
+          detail: 'Hãy mở Cài đặt → Ứng dụng → Sổ tập gym → Pin → Không hạn chế.',
+        });
+      });
+  };
+
   if (state === 'granted') {
+    const needsBattery = native && !batteryUnrestricted;
     return (
-      <div className={`notify-bar${compactWhenGranted ? ' compact' : ''}`}>
+      <div className={`notify-bar${compactWhenGranted && !needsBattery ? ' compact' : ''}`}>
         <span className="notify-status">
-          <span className="status-dot" aria-hidden="true" />
-          {native
-            ? (activeRest ? 'Đồng hồ màn hình khóa đang đếm' : 'Đồng hồ màn hình khóa đang bật')
-            : (activeRest ? 'Đang đếm ngược trên thông báo' : 'Đã bật thông báo đếm ngược')}
+          <span className="status-dot" aria-hidden="true" style={needsBattery ? { background: 'var(--amber, #d97706)' } : undefined} />
+          {needsBattery
+            ? 'Tiết kiệm pin có thể chặn chuông khi khóa máy'
+            : native
+              ? (activeRest ? 'Đồng hồ màn hình khóa đang đếm' : 'Đồng hồ màn hình khóa đang bật')
+              : (activeRest ? 'Đang đếm ngược trên thông báo' : 'Đã bật thông báo đếm ngược')}
         </span>
         <div className="actions">
+          {needsBattery && (
+            <button type="button" className="btn sm" onClick={requestBackgroundRun}>
+              Cho phép chạy nền
+            </button>
+          )}
           {activeRest ? (
             <button type="button" className="btn quiet sm" onClick={resyncActiveRest}>
               Đồng bộ lại

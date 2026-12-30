@@ -12,6 +12,7 @@ public class RestTimerPlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "checkPermissions", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestPermissions", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestBatteryExemption", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise)
     ]
@@ -23,15 +24,19 @@ public class RestTimerPlugin: CAPPlugin, CAPBridgedPlugin {
             let granted = settings.authorizationStatus == .authorized
                 || settings.authorizationStatus == .provisional
                 || settings.authorizationStatus == .ephemeral
-            call.resolve(["granted": granted])
+            call.resolve(["granted": granted, "batteryUnrestricted": true])
         }
     }
 
     @objc override public func requestPermissions(_ call: CAPPluginCall) {
         let options: UNAuthorizationOptions = [.alert, .sound, .badge]
         UNUserNotificationCenter.current().requestAuthorization(options: options) { granted, _ in
-            call.resolve(["granted": granted])
+            call.resolve(["granted": granted, "batteryUnrestricted": true])
         }
+    }
+
+    @objc public func requestBatteryExemption(_ call: CAPPluginCall) {
+        call.resolve(["batteryUnrestricted": true])
     }
 
     @objc public func start(_ call: CAPPluginCall) {
