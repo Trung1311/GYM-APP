@@ -1,6 +1,7 @@
 import { GuideProvider } from './components/Guide';
 import { RestTimer } from './components/RestTimer';
 import { ToastProvider } from './components/Toast';
+import { UpdateBar } from './components/UpdateBar';
 import { useRoute } from './lib/router';
 import { useStore } from './lib/store';
 import { ExerciseDetail } from './pages/ExerciseDetail';
@@ -73,6 +74,7 @@ export function App() {
         </nav>
         <main id="main-content" tabIndex={-1}>
           {saveFailed && <p className="error banner" role="alert">Trình duyệt không cho lưu dữ liệu. Buổi tập sẽ mất khi đóng trang. Hãy tắt chế độ ẩn danh hoặc giải phóng bộ nhớ.</p>}
+          <UpdateBar />
           <Page path={path} />
         </main>
         <RestTimer />

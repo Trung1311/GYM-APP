@@ -6,6 +6,7 @@ import { DRIVE_SHAPES, fullFrame, inlineFrame, inlineShape } from './driveFrame'
 import { formatClockTime, plain, toNumber, weekdayIndex } from './format';
 import { detectPr, e1rm, exerciseBest, workoutPrMap } from './pr';
 import { emptyData, parseData } from './storage';
+import { entryFile } from './update';
 import { parseVideo } from './video';
 import { applySchedule, finishWorkout, pastSets, sessionSets, shouldAddWeight, startWorkout, swapUpperLower, volume, weeklySets, withDays } from './workout';
 
@@ -86,6 +87,13 @@ describe('khung trình phát Google Drive', () => {
     expect(fullFrame(393, 793).rotate).toBe(true);
     expect(fullFrame(852, 393).rotate).toBe(false);
     expect(fullFrame(393, 793, 16 / 9)).toMatchObject({ rotate: false, shape: 'tall' });
+  });
+});
+
+describe('bản mới', () => {
+  test('đọc được tên bản từ trang đã build, bỏ qua trang lạ', () => {
+    expect(entryFile('<script type="module" crossorigin src="./assets/index-CyBp_O-p.js"></script>')).toBe('index-CyBp_O-p.js');
+    expect(entryFile('<script type="module" src="/src/main.tsx"></script>')).toBeNull();
   });
 });
 
