@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { EXERCISES } from '../data/exercises';
 import { DEFAULT_PROGRAM, PROGRAMS } from '../data/programs';
 import type { Workout } from '../types';
+import { driveFrame } from './driveFrame';
 import { formatClockTime, plain, toNumber, weekdayIndex } from './format';
 import { detectPr, e1rm, exerciseBest, workoutPrMap } from './pr';
 import { emptyData, parseData } from './storage';
@@ -50,6 +51,25 @@ describe('parseVideo', () => {
     for (const url of ['', 'abc', 'javascript:alert(1)', 'http://drive.google.com/file/d/1miy_PpR_6uCvLKEY/view', 'https://drive.google.com/drive/folders/x', 'https://example.com/']) {
       expect(parseVideo(url), url).toBeNull();
     }
+  });
+});
+
+describe('driveFrame', () => {
+  test('không bao giờ rơi vào bố cục cảm ứng bị vỡ của Google Drive', () => {
+    for (const portrait of [true, false]) {
+      for (let w = 260; w <= 1100; w += 7) {
+        const f = driveFrame(w, portrait);
+        const isPortrait = f.height >= f.width;
+        expect(isPortrait ? f.width : f.height, `${w} ${portrait}`).toBeGreaterThan(480);
+        expect(f.width * f.scale).toBeCloseTo(w);
+      }
+    }
+  });
+  test('iPhone dọc: cắt viền đen trên, giữ nguyên video và chỗ cho hàng nút', () => {
+    const f = driveFrame(383, true);
+    expect(f.boxHeight).toBeLessThan(310);
+    expect(f.cropTop).toBeLessThanOrEqual((f.height - (f.width * 9) / 16) / 2);
+    expect(driveFrame(383, true, 16 / 9).cropTop).toBe(0);
   });
 });
 
