@@ -973,6 +973,52 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.85; 
   }
 }
 
+.video-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 8px; }
+.video-tools svg, .video-close svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.video-tools svg { width: 18px; height: 18px; }
+.video-tools .btn { min-height: 40px; }
+
+/* Phóng to video phủ màn hình */
+.video.full, .guide .video.full, .guide-body .video.full {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border-radius: 0;
+  touch-action: none;
+}
+.video.drive.full iframe { inset: 50% auto auto 50%; transform-origin: center; }
+.video.full .video-loading img { object-position: center; }
+.video.turned .video-loading {
+  inset: 50% auto auto 50%;
+  width: 100vh;
+  width: 100dvh;
+  height: 100vw;
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+.video-close {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 4px);
+  left: calc(env(safe-area-inset-left, 0px) + 8px);
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #2b2e36d9;
+  color: #fff;
+}
+.video-close svg { width: 24px; height: 24px; }
+/* Nghiêng máy sang trái thì góc này thành góc trên bên trái. */
+.video.turned .video-close { left: auto; right: 8px; }
+
 /* ===== Giáo án ===== */
 .programs { display: grid; gap: 24px; }
 .programs > li {

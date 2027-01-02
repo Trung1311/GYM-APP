@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { EXERCISES } from '../data/exercises';
 import { DEFAULT_PROGRAM, PROGRAMS } from '../data/programs';
 import type { Workout } from '../types';
-import { driveFrame } from './driveFrame';
+import { DRIVE_SHAPES, fullFrame, inlineFrame, inlineShape } from './driveFrame';
 import { formatClockTime, plain, toNumber, weekdayIndex } from './format';
 import { detectPr, e1rm, exerciseBest, workoutPrMap } from './pr';
 import { emptyData, parseData } from './storage';
@@ -54,22 +54,38 @@ describe('parseVideo', () => {
   });
 });
 
-describe('driveFrame', () => {
-  test('không bao giờ rơi vào bố cục cảm ứng bị vỡ của Google Drive', () => {
-    for (const portrait of [true, false]) {
-      for (let w = 260; w <= 1100; w += 7) {
-        const f = driveFrame(w, portrait);
-        const isPortrait = f.height >= f.width;
-        expect(isPortrait ? f.width : f.height, `${w} ${portrait}`).toBeGreaterThan(480);
-        expect(f.width * f.scale).toBeCloseTo(w);
-      }
+describe('khung trình phát Google Drive', () => {
+  test('không cỡ nào rơi vào bố cục cảm ứng bị vỡ', () => {
+    for (const { width, height } of Object.values(DRIVE_SHAPES)) {
+      expect(height >= width ? width : height).toBeGreaterThan(480);
     }
   });
   test('iPhone dọc: cắt viền đen trên, giữ nguyên video và chỗ cho hàng nút', () => {
-    const f = driveFrame(383, true);
+    expect(inlineShape(383, true)).toBe('square');
+    const f = inlineFrame('square', 383);
     expect(f.boxHeight).toBeLessThan(310);
-    expect(f.cropTop).toBeLessThanOrEqual((f.height - (f.width * 9) / 16) / 2);
-    expect(driveFrame(383, true, 16 / 9).cropTop).toBe(0);
+    expect(f.left).toBeCloseTo(0);
+    expect(f.cropTop).toBeLessThanOrEqual((484 - (482 * 9) / 16) / 2);
+    expect(inlineFrame('square', 383, Infinity, 16 / 9).cropTop).toBe(0);
+  });
+  test('xoay ngang mà không tải lại: khung cũ vẫn vừa màn hình và nằm giữa', () => {
+    const f = inlineFrame('square', 471, 265);
+    expect(f.boxHeight).toBeLessThanOrEqual(265);
+    expect(f.left * 2 + 482 * f.scale).toBeCloseTo(471);
+  });
+  test('phóng to: vừa màn hình và đúng chiều', () => {
+    for (const [w, h] of [[393, 793], [393, 660], [375, 560], [852, 393], [820, 1180], [1280, 800]] as const) {
+      for (const ratio of [9 / 16, 3 / 4, 1, 16 / 9]) {
+        const f = fullFrame(w, h, ratio);
+        const { width, height } = DRIVE_SHAPES[f.shape];
+        const [shownW, shownH] = f.rotate ? [height * f.scale, width * f.scale] : [width * f.scale, height * f.scale];
+        expect(shownW, `${w}x${h} ${ratio}`).toBeLessThanOrEqual(w + 0.01);
+        expect(shownH, `${w}x${h} ${ratio}`).toBeLessThanOrEqual(h + 0.01);
+      }
+    }
+    expect(fullFrame(393, 793).rotate).toBe(true);
+    expect(fullFrame(852, 393).rotate).toBe(false);
+    expect(fullFrame(393, 793, 16 / 9)).toMatchObject({ rotate: false, shape: 'tall' });
   });
 });
 
