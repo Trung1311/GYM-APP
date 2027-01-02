@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { muscleLabel } from '../data/muscles';
+import { clock } from '../lib/format';
 import { useStore } from '../lib/store';
 import type { Exercise } from '../types';
 import { VideoPlayer } from './Video';
@@ -17,6 +18,26 @@ export function Cues({ exercise }: { exercise: Exercise }) {
 
 const OpenGuide = createContext<(id: string) => void>(() => {});
 export const useGuide = () => useContext(OpenGuide);
+
+/** Hộp video che mất đồng hồ nghỉ, nên hiện lại thời gian ngay trong hộp. */
+function GuideRest() {
+  const { data } = useStore();
+  const endsAt = data.active ? data.rest?.endsAt : undefined;
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!endsAt) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(t);
+  }, [endsAt]);
+  if (!endsAt) return null;
+  const left = Math.ceil((endsAt - now) / 1000);
+  return (
+    <p className={`guide-rest${left > 0 ? '' : ' over'}`}>
+      {left > 0 ? <>Nghỉ còn <b>{clock(left)}</b></> : <>Hết giờ nghỉ <b>+{clock(Math.floor((now - endsAt) / 1000))}</b></>}
+    </p>
+  );
+}
 
 /** Xem nhanh video ngay tại chỗ, để không mất vị trí đang tập. */
 export function GuideProvider({ children }: { children: ReactNode }) {
@@ -55,6 +76,7 @@ export function GuideProvider({ children }: { children: ReactNode }) {
               </div>
               <button type="button" className="btn quiet" onClick={close}>Đóng</button>
             </header>
+            <GuideRest />
             {readyId === exercise.id
               ? <VideoPlayer key={exercise.id} exercise={exercise} />
               : <div className="video" aria-hidden="true" />}

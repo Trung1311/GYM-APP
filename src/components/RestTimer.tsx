@@ -8,11 +8,13 @@ import {
   sendSystemNotification,
   updateRestCountdownNotification,
 } from '../lib/notify';
-import { alarmRing } from '../lib/sound';
+import { alarmRing, keepSoundReady } from '../lib/sound';
 import { useStore } from '../lib/store';
 import { useToast } from './Toast';
 
 const DEFAULT_TITLE = 'Sổ tập gym';
+/** Trễ hơn mức này mà app đang mở nghĩa là vừa quay lại app, không phải đúng lúc hết giờ. */
+const RETURNED_LATE_MS = 3000;
 
 /** Đếm theo mốc giờ kết thúc nên khóa màn hình rồi mở lại vẫn đúng, và tiếp tục đếm lố giờ. */
 export function RestTimer() {
@@ -68,6 +70,7 @@ export function RestTimer() {
     // Nếu mở lại app khi đồng hồ đã hết từ trước thì không bắn lại thông báo cũ.
     if (endsAt <= current) {
       notifiedEndsAtRef.current = endsAt;
+      if (!native) void clearRestNotifications(['gym-rest-timer']);
     } else if (native) {
       nativeHandledRef.current = false;
       void NativeRestTimer.start({ endsAt, totalSeconds: total, label })
@@ -96,6 +99,16 @@ export function RestTimer() {
     const triggerDone = () => {
       if (notifiedEndsAtRef.current === endsAt) return;
       notifiedEndsAtRef.current = endsAt;
+      const lateMs = Date.now() - endsAt;
+      if (!native && lateMs > RETURNED_LATE_MS && document.visibilityState === 'visible') {
+        void clearRestNotifications(['gym-rest-timer']);
+        notify({
+          kind: 'rest',
+          title: `Đã hết giờ nghỉ ${clock(Math.floor(lateMs / 1000))} trước`,
+          detail: label ? `Vào set tiếp theo · ${label}` : 'Bắt đầu set tiếp theo.',
+        });
+        return;
+      }
       if (!native) {
         void clearRestNotifications(['gym-rest-timer']);
         alarmRing();
@@ -136,6 +149,8 @@ export function RestTimer() {
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [endsAt, total, label, notify]);
+
+  useEffect(() => (hasRest ? keepSoundReady() : undefined), [hasRest]);
 
   // Giữ sáng màn hình trong lúc đang nghỉ (khi trình duyệt hỗ trợ).
   useEffect(() => {

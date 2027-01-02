@@ -3,11 +3,29 @@ let audio: AudioContext | undefined;
 /** Trình duyệt chỉ cho phát tiếng sau khi người dùng bấm, nên gọi hàm này lúc bấm xong set. */
 export function unlockSound() {
   try {
-    audio ??= new AudioContext();
-    void audio.resume();
+    if (!audio || audio.state === 'closed') audio = new AudioContext();
+    if (audio.state !== 'running') void audio.resume().catch(() => {});
   } catch {
     // Không có âm thanh thì vẫn còn đồng hồ trên màn hình.
   }
+}
+
+/**
+ * iPhone ngắt âm thanh khi khóa máy, có cuộc gọi hoặc chuyển app, và chỉ mở lại chắc chắn khi người dùng chạm màn hình.
+ * Gọi lúc đang nghỉ để chuông hết giờ luôn sẵn sàng. Trả về hàm dọn dẹp.
+ */
+export function keepSoundReady(): () => void {
+  const onVisible = () => {
+    if (document.visibilityState === 'visible' && audio && audio.state !== 'running') unlockSound();
+  };
+  document.addEventListener('touchend', unlockSound, { passive: true });
+  document.addEventListener('click', unlockSound);
+  document.addEventListener('visibilitychange', onVisible);
+  return () => {
+    document.removeEventListener('touchend', unlockSound);
+    document.removeEventListener('click', unlockSound);
+    document.removeEventListener('visibilitychange', onVisible);
+  };
 }
 
 function vibrate(pattern: number[]) {
@@ -35,11 +53,10 @@ function playTones(tones: { freq: number; delay: number; duration: number; gain?
       osc.stop(start + t.duration + 0.02);
     }
   };
-  if (audio.state === 'suspended') {
-    void audio.resume().then(run).catch(() => {});
-  } else {
-    run();
-  }
+  if (audio.state === 'running') return run();
+  // Ngoài 'suspended', iOS còn có trạng thái 'interrupted'. Mở lại quá muộn thì bỏ, tránh chuông cũ kêu bất ngờ.
+  const askedAt = Date.now();
+  void audio.resume().then(() => { if (Date.now() - askedAt < 2000) run(); }).catch(() => {});
 }
 
 export function beep() {

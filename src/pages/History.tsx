@@ -1,5 +1,6 @@
 import { Fragment, useRef, useState } from 'react';
 import { clock, formatDate, formatNumber } from '../lib/format';
+import { isIosDevice } from '../lib/notify';
 import { workoutPrMap, type PrHit } from '../lib/pr';
 import { parseData } from '../lib/storage';
 import { useStore } from '../lib/store';
@@ -23,14 +24,25 @@ function Backup() {
   const file = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-    const a = document.createElement('a');
+  const download = async () => {
     const now = new Date();
+    const name = `so-tap-gym-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}.json`;
+    const backup = new File([JSON.stringify(data, null, 2)], name, { type: 'application/json' });
+    // App trên màn hình chính iPhone tải file không ổn định, nên mở bảng Chia sẻ để chọn "Lưu vào Tệp".
+    if (isIosDevice() && navigator.canShare?.({ files: [backup] })) {
+      try {
+        return await navigator.share({ files: [backup] });
+      } catch (e) {
+        if (e instanceof DOMException && e.name === 'AbortError') return;
+      }
+    }
+    const url = URL.createObjectURL(backup);
+    const a = document.createElement('a');
     a.href = url;
-    a.download = `so-tap-gym-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}.json`;
+    a.download = name;
     a.click();
-    URL.revokeObjectURL(url);
+    // Safari cần URL còn sống một lúc sau khi bấm.
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
   };
   const restore = async (f: File) => {
     const next = parseData(await f.text());
@@ -45,7 +57,7 @@ function Backup() {
       <h2>Sao lưu</h2>
       <p>Dữ liệu nằm trên trình duyệt này. Xóa dữ liệu duyệt web hoặc đổi máy sẽ mất, nên thỉnh thoảng hãy tải một bản về.</p>
       <div className="form-actions">
-        <button type="button" className="btn" onClick={download}>Tải bản sao lưu</button>
+        <button type="button" className="btn" onClick={() => void download()}>Tải bản sao lưu</button>
         <button type="button" className="btn quiet" onClick={() => file.current?.click()}>Khôi phục từ file</button>
         <input ref={file} type="file" accept="application/json,.json" hidden aria-label="Chọn file sao lưu"
           onChange={(e) => { const f = e.target.files?.[0]; if (f) void restore(f); e.target.value = ''; }} />

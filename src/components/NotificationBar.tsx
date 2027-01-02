@@ -17,6 +17,7 @@ const RELEASE_URL = 'https://github.com/Trung1311/GYM-APP/releases/tag/mobile-la
 
 export function NotificationBar({ compactWhenGranted = true }: { compactWhenGranted?: boolean }) {
   const native = isNativeApp();
+  const iosWeb = !native && isIosDevice();
   const { data } = useStore();
   const [state, setState] = useState<NotificationState>(getNotificationState);
   const [batteryUnrestricted, setBatteryUnrestricted] = useState(true);
@@ -94,7 +95,9 @@ export function NotificationBar({ compactWhenGranted = true }: { compactWhenGran
         title: 'Đã bật thông báo',
         detail: native
           ? 'Khi nghỉ sẽ hiện đồng hồ đếm từng giây ngay trên màn hình khóa.'
-          : 'Khi nghỉ sẽ hiện 1 thông báo đếm ngược, hết giờ sẽ rung chuông.',
+          : iosWeb
+            ? 'Để màn hình sáng khi nghỉ để nghe chuông hết giờ.'
+            : 'Khi nghỉ sẽ hiện 1 thông báo đếm ngược, hết giờ sẽ rung chuông.',
       });
     }
   };
@@ -274,7 +277,8 @@ export function NotificationBar({ compactWhenGranted = true }: { compactWhenGran
     }, 250);
   };
 
-  const appLink = !native ? (
+  // File cài cho iPhone phải cài qua máy tính nên không đưa link này lên iPhone.
+  const appLink = !native && !iosWeb ? (
     <a className="btn quiet" href={RELEASE_URL} target="_blank" rel="noreferrer">
       Tải App Native (đếm từng giây khi khóa máy)
     </a>
@@ -315,7 +319,9 @@ export function NotificationBar({ compactWhenGranted = true }: { compactWhenGran
             ? 'Tiết kiệm pin có thể chặn chuông khi khóa máy'
             : native
               ? (activeRest ? 'Đồng hồ màn hình khóa đang đếm' : 'Đồng hồ màn hình khóa đang bật')
-              : (activeRest ? 'Đang đếm ngược trên thông báo' : 'Đã bật thông báo đếm ngược')}
+              : iosWeb
+                ? 'Để màn hình sáng khi nghỉ: khóa máy thì iPhone có thể không đổ chuông'
+                : (activeRest ? 'Đang đếm ngược trên thông báo' : 'Đã bật thông báo đếm ngược')}
         </span>
         <div className="actions">
           {needsBattery && (
@@ -342,7 +348,11 @@ export function NotificationBar({ compactWhenGranted = true }: { compactWhenGran
   if (state === 'denied') {
     return (
       <div className="notify-bar">
-        <span>Thông báo đang bị chặn — hãy bật lại trong cài đặt trình duyệt hoặc điện thoại.</span>
+        <span>
+          {iosWeb
+            ? 'Thông báo đang bị chặn — mở Cài đặt → Thông báo → Sổ tập gym rồi bật lại.'
+            : 'Thông báo đang bị chặn — hãy bật lại trong cài đặt trình duyệt hoặc điện thoại.'}
+        </span>
         {appLink}
       </div>
     );

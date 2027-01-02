@@ -3,12 +3,19 @@ import { parseVideo } from '../lib/video';
 import type { Exercise } from '../types';
 
 export function VideoPlayer({ exercise }: { exercise: Exercise }) {
+  const [loaded, setLoaded] = useState(false);
   const video = parseVideo(exercise.videoUrl);
   if (!video) return <div className="video video-none"><p>Bài này chưa có video.</p></div>;
   const isDrive = video.kind === 'frame' && video.src.includes('drive.google.com');
   return (
     <figure className="video-box">
       <div className={`video${isDrive ? ' drive' : ''}`}>
+        {video.kind === 'frame' && !loaded && (
+          <div className="video-loading" role="status">
+            <img src={video.thumb} alt="" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.hidden = true; }} />
+            <span>Đang tải video…</span>
+          </div>
+        )}
         {video.kind === 'frame'
           ? (
             <iframe
@@ -16,6 +23,8 @@ export function VideoPlayer({ exercise }: { exercise: Exercise }) {
               title={`Video hướng dẫn ${exercise.name}`}
               allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
               allowFullScreen
+              className={loaded ? undefined : 'loading'}
+              onLoad={() => setLoaded(true)}
             />
           )
           : <video src={video.src} controls playsInline preload="metadata" />}

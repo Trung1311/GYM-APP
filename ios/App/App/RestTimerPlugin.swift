@@ -99,8 +99,10 @@ public class RestTimerPlugin: CAPPlugin, CAPBridgedPlugin {
 
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *) {
+            // Chốt danh sách trước khi chạy nền, nếu không sẽ tắt nhầm đồng hồ vừa được start() tạo mới.
+            let running = Activity<RestTimerAttributes>.activities
             Task {
-                for activity in Activity<RestTimerAttributes>.activities {
+                for activity in running {
                     await activity.end(nil, dismissalPolicy: .immediate)
                 }
             }

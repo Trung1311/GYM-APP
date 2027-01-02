@@ -102,7 +102,8 @@ export async function sendSystemNotification(
   try {
     if ('serviceWorker' in navigator) {
       const reg = await Promise.race<ServiceWorkerRegistration | undefined>([
-        navigator.serviceWorker.getRegistration(),
+        // `ready` chờ service worker chạy xong; lần mở đầu trên iPhone gọi sớm hơn sẽ bị lỗi và mất thông báo.
+        navigator.serviceWorker.ready,
         new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 1500)),
       ]);
       if (reg && typeof reg.showNotification === 'function') {
